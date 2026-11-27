@@ -19,7 +19,7 @@ function loadPlaywright() {
 }
 const { firefox } = loadPlaywright();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const src = fs.readFileSync(path.join(root, "src/enhance.js"), "utf8") + "\n" + fs.readFileSync(path.join(root, "src/content.js"), "utf8");
+const src = fs.readFileSync(path.join(root, "src/stripes.js"), "utf8") + "\n" + fs.readFileSync(path.join(root, "src/content.js"), "utf8");
 const chat = fs.readFileSync(path.join(root, "tests/chat-scroll.html"), "utf8");
 
 const heavy = `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><style>
@@ -53,7 +53,7 @@ async function run(label, url, fn) {
   await page.addInitScript(counter);
   await page.goto(base + url, { waitUntil: "load" });
   const evalMs = await page.evaluate((code) => { const t = performance.now(); (0, eval)(code); return performance.now() - t; }, src);
-  await page.waitForFunction(() => window.__lineHalfMask);
+  await page.waitForFunction(() => window.__lineHalfMaskLite);
   const out = await fn(page, evalMs);
   console.log(label.padEnd(58), JSON.stringify(out));
   await page.close();
@@ -85,44 +85,44 @@ await run("inactive: script eval cost, rAF in 3 s, selectionchange", "/", async 
   return { evalMs: +evalMs.toFixed(2), rafCallsIn3s: idle, selectionchangeMicrosecondsPerEvent: sc };
 });
 
-for (const fill of ["black", "enhance"]) {
+for (const fill of ["black", "stripes"]) {
   await run(`page-wide ${fill}, static (polling only)`, "/", async (page) => {
-    await page.evaluate((fill) => { const a = window.__lineHalfMask; a.setFill(fill); a.setEnhance({ speed: 0 }); a.start(); }, fill);
+    await page.evaluate((fill) => { const a = window.__lineHalfMaskLite; a.setFill(fill); a.setStripes({ speed: 0 }); a.start(); }, fill);
     return measure(page);
   });
   await run(`page-wide ${fill}, animating`, "/", async (page) => {
-    await page.evaluate((fill) => { const a = window.__lineHalfMask; a.setFill(fill); a.start(); }, fill);
+    await page.evaluate((fill) => { const a = window.__lineHalfMaskLite; a.setFill(fill); a.start(); }, fill);
     return measure(page);
   });
   await run(`selection ${fill} (full), static (polling only)`, "/", async (page) => {
     await select(page, 3);
-    await page.evaluate((fill) => { const a = window.__lineHalfMask; a.setEnhance({ speed: 0 }); a.overlaySelection({ fill }); }, fill);
+    await page.evaluate((fill) => { const a = window.__lineHalfMaskLite; a.setStripes({ speed: 0 }); a.overlaySelection({ fill }); }, fill);
     return measure(page);
   });
   await run(`selection ${fill} (full), animating`, "/", async (page) => {
     await select(page, 3);
-    await page.evaluate((fill) => window.__lineHalfMask.overlaySelection({ fill }), fill);
+    await page.evaluate((fill) => window.__lineHalfMaskLite.overlaySelection({ fill }), fill);
     return measure(page);
   });
 }
 
 await run("update() cost on the 1500-paragraph page (ms, mean of 20)", "/", async (page) => {
-  const pageWide = await page.evaluate(() => { const a = window.__lineHalfMask; a.start(); const t = performance.now(); for (let i = 0; i < 20; i++) a.update(); return +((performance.now() - t) / 20).toFixed(2); });
-  const lines = await page.evaluate(() => window.__lineHalfMask.collectLines().length);
-  await page.evaluate(() => window.__lineHalfMask.stop());
+  const pageWide = await page.evaluate(() => { const a = window.__lineHalfMaskLite; a.start(); const t = performance.now(); for (let i = 0; i < 20; i++) a.update(); return +((performance.now() - t) / 20).toFixed(2); });
+  const lines = await page.evaluate(() => window.__lineHalfMaskLite.collectLines().length);
+  await page.evaluate(() => window.__lineHalfMaskLite.stop());
   await select(page, 3);
-  const selection = await page.evaluate(() => { const a = window.__lineHalfMask; a.overlaySelection(); const t = performance.now(); for (let i = 0; i < 20; i++) a.update(); return +((performance.now() - t) / 20).toFixed(2); });
+  const selection = await page.evaluate(() => { const a = window.__lineHalfMaskLite; a.overlaySelection(); const t = performance.now(); for (let i = 0; i < 20; i++) a.update(); return +((performance.now() - t) / 20).toFixed(2); });
   return { pageWideUpdateMs: pageWide, selectionUpdateMs: selection, linesOnPage: lines };
 });
 
-await run("chat repro (shadow thread): selection enhance, animating", "/chat?mode=shadow", async (page) => {
+await run("chat repro (shadow thread): selection stripes, animating", "/chat?mode=shadow", async (page) => {
   await page.evaluate(() => {
     const root = document.getElementById("shadow-host") ? document.getElementById("shadow-host").shadowRoot : document;
     const p = root.querySelector("p");
     const range = document.createRange(); range.selectNodeContents(p);
     const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
     document.dispatchEvent(new Event("selectionchange"));
-    window.__lineHalfMask.overlaySelection({ fill: "enhance" });
+    window.__lineHalfMaskLite.overlaySelection({ fill: "stripes" });
   });
   return measure(page);
 });

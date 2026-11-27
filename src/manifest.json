@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "行の半分マスク",
-  "version": "0.8.1",
-  "description": "横書きの文書で、奇数行の下半分と偶数行の上半分を白黒の斜め縞で覆います。縞は流れます。選択範囲だけにも、視覚増強の縞にも使えます。パソコンと Android の Firefox で動きます。",
+  "name": "行の半分マスク ライト",
+  "version": "1.0.0",
+  "description": "横書きの文書で、奇数行の下半分と偶数行の上半分を覆います。覆いは真っ黒、または 45 度の白黒の縞が横に流れるものです。軽く動きます。選択範囲だけにも使えます。パソコンと Android の Firefox で動きます。",
   "browser_specific_settings": {
     "gecko": {
-      "id": "line.half.mask@kofu.com",
+      "id": "line.half.mask.lite@kofu.com",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [
@@ -33,7 +33,7 @@
     "128": "icon128.png"
   },
   "action": {
-    "default_title": "行の半分マスク",
+    "default_title": "行の半分マスク ライト",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icon16.png",
@@ -53,7 +53,7 @@
         "<all_urls>"
       ],
       "js": [
-        "enhance.js",
+        "stripes.js",
         "content.js"
       ],
       "run_at": "document_idle",

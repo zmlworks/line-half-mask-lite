@@ -25,7 +25,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const srcDir = path.join(root, "src");
 const shotDir = path.join(root, "screenshots");
-const contentJs = fs.readFileSync(path.join(srcDir, "enhance.js"), "utf8") + "\n" +
+const contentJs = fs.readFileSync(path.join(srcDir, "stripes.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(srcDir, "content.js"), "utf8");
 fs.mkdirSync(shotDir, { recursive: true });
 
@@ -200,7 +200,7 @@ const measureFn = () => {
 
 function readCanvasCoverage(page, expected, lines) {
   return page.evaluate(({ expected, lines }) => {
-    const canvas = document.getElementById("line-half-mask-root");
+    const canvas = document.getElementById("line-half-mask-lite-root");
     if (!canvas || canvas.tagName !== "CANVAS") {
       return { ok: false, reason: "no-canvas" };
     }
@@ -266,8 +266,8 @@ function readCanvasCoverage(page, expected, lines) {
 
 function readMasks(page) {
   return page.evaluate(() => {
-    if (!window.__lineHalfMask) return [];
-    return window.__lineHalfMask.collect().map((m) => ({
+    if (!window.__lineHalfMaskLite) return [];
+    return window.__lineHalfMaskLite.collect().map((m) => ({
       top: m.top,
       bottom: m.top + m.height,
       left: m.left,
@@ -327,7 +327,7 @@ async function openPage(browser, url, viewport) {
   const page = await browser.newPage({ viewport, hasTouch: true });
   await page.goto(url, { waitUntil: "load" });
   await page.addScriptTag({ content: contentJs });
-  await page.waitForFunction(() => window.__lineHalfMask);
+  await page.waitForFunction(() => window.__lineHalfMaskLite);
   return page;
 }
 
@@ -403,13 +403,13 @@ async function openPage(browser, url, viewport) {
   try { loadBg(withMenus); } catch (err) { threw = err; }
   await Promise.resolve();
   check("background binds menus when the API exists", threw === false, threw && String(threw));
-  const item = created.find((i) => i && i.id === "line-half-mask-selection");
+  const item = created.find((i) => i && i.id === "line-half-mask-lite-selection");
   check(
     "the selection menu item is labeled 選択範囲に行マスク",
     !!(item && item.title === "選択範囲に行マスク" && Array.isArray(item.contexts) && item.contexts.includes("selection")),
     item || created
   );
-  const train = created.find((i) => i && i.id === "line-half-mask-train");
+  const train = created.find((i) => i && i.id === "line-half-mask-lite-train");
   check(
     "the no-selection menu item is labeled 範囲を指定して視覚トレーニング and is not offered for a selection",
     !!(train && train.title === "範囲を指定して視覚トレーニング" && train.contexts.includes("page") && !train.contexts.includes("selection")),
@@ -418,7 +418,7 @@ async function openPage(browser, url, viewport) {
   check("there are exactly two context menu items", created.length === 2, created);
   check("menus are cleared then recreated (stale items go away)", cleared.length >= 1 && created.length === 2, { cleared: cleared.length, created: created.length });
   check("onClicked is registered at top level (also has onInstalled/onStartup)", clickHandlers.length >= 1 && installed.length >= 1 && startups.length >= 1, { clicks: clickHandlers.length, installed: installed.length, startups: startups.length });
-  await Promise.resolve(clickHandlers[0]({ menuItemId: "line-half-mask-selection", frameId: 3 }, { id: 9 }));
+  await Promise.resolve(clickHandlers[0]({ menuItemId: "line-half-mask-lite-selection", frameId: 3 }, { id: 9 }));
   check(
     "choosing the menu sends overlaySelection with a picker and without a fill (uses the current setting)",
     sent.some((s) => s.id === 9 && s.msg && s.msg.type === "overlaySelection" && s.msg.picker === true && s.msg.fill == null && s.options && s.options.frameId === 3),
@@ -426,7 +426,7 @@ async function openPage(browser, url, viewport) {
   );
 
   sent.length = 0;
-  await Promise.resolve(clickHandlers[0]({ menuItemId: "line-half-mask-train", frameId: 2 }, { id: 8 }));
+  await Promise.resolve(clickHandlers[0]({ menuItemId: "line-half-mask-lite-train", frameId: 2 }, { id: 8 }));
   check(
     "choosing the training menu sends trainRect to that frame",
     sent.some((s) => s.id === 8 && s.msg && s.msg.type === "trainRect" && s.options && s.options.frameId === 2),
@@ -456,7 +456,7 @@ async function openPage(browser, url, viewport) {
   const injectHandlers = [];
   withInject.menus.onClicked.addListener = (fn) => injectHandlers.push(fn);
   loadBg(withInject);
-  const res = await Promise.resolve(injectHandlers[0]({ menuItemId: "line-half-mask-selection", frameId: 0 }, { id: 11 }));
+  const res = await Promise.resolve(injectHandlers[0]({ menuItemId: "line-half-mask-lite-selection", frameId: 0 }, { id: 11 }));
   check(
     "when the content script is missing, the menu path injects it and retries overlaySelection",
     injections.length >= 1 && injections[0].files && injections[0].files.includes("content.js") && injections[0].target && injections[0].target.tabId === 11 && sent2.some((s) => s.msg && s.msg.type === "overlaySelection") && res && res.ok === true,
@@ -465,7 +465,7 @@ async function openPage(browser, url, viewport) {
 
   check(
     "injection loads enhance.js before content.js",
-    !!(injections[0] && injections[0].files && injections[0].files[0] === "enhance.js" && injections[0].files[1] === "content.js"),
+    !!(injections[0] && injections[0].files && injections[0].files[0] === "stripes.js" && injections[0].files[1] === "content.js"),
     injections[0]
   );
 
@@ -483,7 +483,7 @@ async function openPage(browser, url, viewport) {
 
 {
   const man = JSON.parse(fs.readFileSync(path.join(srcDir, "manifest.json"), "utf8"));
-  check("manifest declares Android support and version 0.8.1", man.version === "0.8.1" && !!man.browser_specific_settings.gecko_android && Number(man.browser_specific_settings.gecko_android.strict_min_version) >= 142 && man.browser_specific_settings.gecko.id === "line.half.mask@kofu.com", man.browser_specific_settings);
+  check("manifest declares Android support and version 1.0.0", man.version === "1.0.0" && !!man.browser_specific_settings.gecko_android && Number(man.browser_specific_settings.gecko_android.strict_min_version) >= 142 && man.browser_specific_settings.gecko.id === "line.half.mask.lite@kofu.com", man.browser_specific_settings);
   const bgSrc = fs.readFileSync(path.join(srcDir, "background.js"), "utf8");
   check("background guards commands, menus and scripting with feature checks", /api\.commands && api\.commands\.onCommand/.test(bgSrc) && /menusApi\(\)/.test(bgSrc) && /!api\.scripting \|\| !api\.scripting\.executeScript/.test(bgSrc));
 }
@@ -516,15 +516,15 @@ check(
 
 await page.screenshot({ path: path.join(shotDir, "desktop-off.png") });
 
-await page.evaluate(() => window.__lineHalfMask.start());
+await page.evaluate(() => window.__lineHalfMaskLite.start());
 await page.waitForTimeout(80);
-const stateA = await page.evaluate(() => window.__lineHalfMask.getState());
+const stateA = await page.evaluate(() => window.__lineHalfMaskLite.getState());
 check("start: on with parity 0", stateA.on === true && stateA.parity === 0, stateA);
 check("default mask ratio is 50", stateA.ratio === 50, stateA);
-await page.evaluate(() => window.__lineHalfMask.pause(true));
+await page.evaluate(() => window.__lineHalfMaskLite.pause(true));
 await page.waitForTimeout(50);
 const overlayInfo = await page.evaluate(() => {
-  const root = document.getElementById("line-half-mask-root");
+  const root = document.getElementById("line-half-mask-lite-root");
   const cs = root ? getComputedStyle(root) : null;
   return {
     tag: root ? root.tagName : null,
@@ -606,12 +606,12 @@ check(
 }
 
 {
-  await page.evaluate(() => window.__lineHalfMask.pause(false));
-  const a = await page.evaluate(() => window.__lineHalfMask.getState().paintCount);
+  await page.evaluate(() => window.__lineHalfMaskLite.pause(false));
+  const a = await page.evaluate(() => window.__lineHalfMaskLite.getState().paintCount);
   await page.waitForTimeout(700);
-  const b = await page.evaluate(() => window.__lineHalfMask.getState().paintCount);
+  const b = await page.evaluate(() => window.__lineHalfMaskLite.getState().paintCount);
   check("black repaints only on position changes (no frame loop repaint while idle)", a === b, { a, b });
-  await page.evaluate(() => window.__lineHalfMask.pause(true));
+  await page.evaluate(() => window.__lineHalfMaskLite.pause(true));
 }
 
 {
@@ -624,14 +624,14 @@ check(
 
 {
   const clamps = await page.evaluate(() => {
-    const c = window.__lineHalfMask.clampRatio;
+    const c = window.__lineHalfMaskLite.clampRatio;
     return { lo: c(40), hi: c(99), nan: c("x"), mid: c(60.4), d: c(50) };
   });
   check("ratio input is clamped to 50-90 integers", clamps.lo === 50 && clamps.hi === 90 && clamps.nan === 50 && clamps.mid === 60 && clamps.d === 50, clamps);
 
-  await page.evaluate(() => window.__lineHalfMask.setRatio(60));
+  await page.evaluate(() => window.__lineHalfMaskLite.setRatio(60));
   await page.waitForTimeout(40);
-  const st60 = await page.evaluate(() => window.__lineHalfMask.getState());
+  const st60 = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("setRatio 60 is stored and applied", st60.ratio === 60, st60);
   const measured60 = await page.evaluate(measureFn);
   const expected60 = expectedMasks(measured60.all, 0, measured60.viewport, 60);
@@ -650,7 +650,7 @@ check(
   check("canvas pixels cover expected bands at ratio 60 (>=95% inside, ~0 outside)", cover60.ok, cover60);
   await page.screenshot({ path: path.join(shotDir, "desktop-ratio-60.png"), fullPage: false });
 
-  await page.evaluate(() => window.__lineHalfMask.setRatio(51));
+  await page.evaluate(() => window.__lineHalfMaskLite.setRatio(51));
   await page.waitForTimeout(40);
   const measured51 = await page.evaluate(measureFn);
   const line = measured51.all[0];
@@ -662,22 +662,22 @@ check(
   const actual51a = await readMasks(page);
   const oddA = actual51a.find((m) => Math.abs(m.bottom - line.bottom) <= 1.25 && Math.abs(m.left - line.left) <= 1.25);
   check("ratio 51 normal: odd line mask starts at 49 percent", oddA && Math.abs(oddA.top - bottomStart) <= 1.25, oddA && { top: oddA.top, expect: bottomStart });
-  await page.evaluate(() => { window.__lineHalfMask.swap(); window.__lineHalfMask.pause(true); });
+  await page.evaluate(() => { window.__lineHalfMaskLite.swap(); window.__lineHalfMaskLite.pause(true); });
   await page.waitForTimeout(40);
   const actual51b = await readMasks(page);
   const oddB = actual51b.find((m) => Math.abs(m.top - line.top) <= 1.25 && Math.abs(m.left - line.left) <= 1.25);
   check("ratio 51 swapped: odd line mask ends at 51 percent", oddB && Math.abs(oddB.bottom - topEnd) <= 1.25, oddB && { bottom: oddB.bottom, expect: topEnd });
   await page.evaluate(() => {
-    window.__lineHalfMask.swap();
-    window.__lineHalfMask.setRatio(50);
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.swap();
+    window.__lineHalfMaskLite.setRatio(50);
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(40);
 }
 
-await page.evaluate(() => window.__lineHalfMask.swap());
+await page.evaluate(() => window.__lineHalfMaskLite.swap());
 await page.waitForTimeout(80);
-const stateB = await page.evaluate(() => window.__lineHalfMask.getState());
+const stateB = await page.evaluate(() => window.__lineHalfMaskLite.getState());
 check("swap: still on with parity 1", stateB.on === true && stateB.parity === 1, stateB);
 await page.screenshot({ path: path.join(shotDir, "desktop-flipped.png") });
 
@@ -696,16 +696,16 @@ check(
   hasMask(actualB, halfOf(measuredB.all[1], false))
 );
 
-await page.evaluate(() => window.__lineHalfMask.swap());
+await page.evaluate(() => window.__lineHalfMaskLite.swap());
 await page.waitForTimeout(60);
-const stateA2 = await page.evaluate(() => window.__lineHalfMask.getState());
+const stateA2 = await page.evaluate(() => window.__lineHalfMaskLite.getState());
 check("second swap returns to parity 0", stateA2.on === true && stateA2.parity === 0, stateA2);
 
 {
   await page.evaluate(() => {
     window.scrollTo(0, 280);
-    window.__lineHalfMask.update();
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.update();
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(80);
   const measuredScroll = await page.evaluate(measureFn);
@@ -714,15 +714,15 @@ check("second swap returns to parity 0", stateA2.on === true && stateA2.parity =
   check("canvas pixels cover expected bands after scrolling", coverScroll.ok && expectedScroll.length >= 4, coverScroll);
   await page.evaluate(() => {
     window.scrollTo(0, 0);
-    window.__lineHalfMask.update();
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.update();
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(40);
 
   await page.setViewportSize({ width: 640, height: 900 });
   await page.evaluate(() => {
-    window.__lineHalfMask.update();
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.update();
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(80);
   const measuredResize = await page.evaluate(measureFn);
@@ -731,8 +731,8 @@ check("second swap returns to parity 0", stateA2.on === true && stateA2.parity =
   check("canvas pixels cover expected bands after resizing", coverResize.ok && expectedResize.length >= 4, coverResize);
   await page.setViewportSize({ width: 800, height: 1600 });
   await page.evaluate(() => {
-    window.__lineHalfMask.update();
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.update();
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(40);
 }
@@ -760,12 +760,12 @@ const touchA = await playGesture(page, staggeredTap([p1, p2, p3]));
 check("Touch events are available in Firefox", touchA.supported !== false, touchA);
 if (touchA.supported) {
   await page.waitForTimeout(40);
-  const afterStaggered = await page.evaluate(() => window.__lineHalfMask.getState());
+  const afterStaggered = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("staggered 3-finger tap swaps parity", afterStaggered.parity === 1, afterStaggered);
 
   await playGesture(page, staggeredTap([p1, p2]));
   await page.waitForTimeout(40);
-  const afterTwo = await page.evaluate(() => window.__lineHalfMask.getState());
+  const afterTwo = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("single 2-finger tap does not swap", afterTwo.parity === 1, afterTwo);
 
   await playGesture(page, [
@@ -776,7 +776,7 @@ if (touchA.supported) {
     { type: "end", points: [moved(p1, 0, 55), moved(p2, 0, 55), moved(p3, 0, 55)], delayMs: 20 },
   ]);
   await page.waitForTimeout(40);
-  const afterMove = await page.evaluate(() => window.__lineHalfMask.getState());
+  const afterMove = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("staggered 3-finger swipe does not swap", afterMove.parity === 1, afterMove);
 
   await playGesture(page, [
@@ -786,12 +786,12 @@ if (touchA.supported) {
     { type: "end", points: [p1, p2, p3], delayMs: 700 },
   ]);
   await page.waitForTimeout(40);
-  const afterHold = await page.evaluate(() => window.__lineHalfMask.getState());
+  const afterHold = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("staggered 3-finger long press does not swap", afterHold.parity === 1, afterHold);
 
   await playGesture(page, staggeredTap([p1, p2, p3], "cancel"));
   await page.waitForTimeout(40);
-  const afterCancel = await page.evaluate(() => window.__lineHalfMask.getState());
+  const afterCancel = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("staggered 3-finger tap ending in touchcancel still swaps", afterCancel.parity === 0, afterCancel);
 
   await playGesture(page, [
@@ -802,7 +802,7 @@ if (touchA.supported) {
     { type: "cancel", points: [moved(p1, 0, 55), moved(p2, 0, 55), moved(p3, 0, 55)], delayMs: 20 },
   ]);
   await page.waitForTimeout(40);
-  const afterCancelMove = await page.evaluate(() => window.__lineHalfMask.getState());
+  const afterCancelMove = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("3-finger swipe ending in touchcancel does not swap", afterCancelMove.parity === 0, afterCancelMove);
 
   await playGesture(page, [
@@ -810,7 +810,7 @@ if (touchA.supported) {
     ...staggeredTap([p1, p2]).map((ev, i) => i === 0 ? { ...ev, delayMs: 200 } : ev),
   ]);
   await page.waitForTimeout(40);
-  const afterDoubleTwo = await page.evaluate(() => window.__lineHalfMask.getState());
+  const afterDoubleTwo = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("2-finger double-tap swaps parity", afterDoubleTwo.parity === 1, afterDoubleTwo);
 
   await playGesture(page, [
@@ -818,7 +818,7 @@ if (touchA.supported) {
     { type: "end", points: [p1, p2, p3], delayMs: 40 },
   ]);
   await page.waitForTimeout(40);
-  const afterSimul = await page.evaluate(() => window.__lineHalfMask.getState());
+  const afterSimul = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("simultaneous 3-finger tap still swaps", afterSimul.parity === 0, afterSimul);
 }
 
@@ -828,8 +828,8 @@ if (touchA.supported) {
   for (const zoom of [1, 1.25, 1.5]) {
     await page.evaluate((z) => {
       document.documentElement.style.zoom = String(z);
-      window.__lineHalfMask.update();
-      window.__lineHalfMask.pause(true);
+      window.__lineHalfMaskLite.update();
+      window.__lineHalfMaskLite.pause(true);
     }, zoom);
     await page.waitForTimeout(80);
     const measuredZ = await page.evaluate(measureFn);
@@ -839,28 +839,28 @@ if (touchA.supported) {
   }
   await page.evaluate(() => {
     document.documentElement.style.zoom = "1";
-    window.__lineHalfMask.update();
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.update();
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(50);
 }
 
 {
   await page.evaluate(() => {
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.pause(true);
     const el = document.getElementById("p-ja");
     const range = document.createRange();
     range.selectNodeContents(el);
     const sel = getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-    window.__lineHalfMask.overlaySelection();
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.overlaySelection();
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(40);
   const selMeasured = await page.evaluate(measureFn);
   const jaLines = selMeasured.blocks["p-ja"];
-  const selState = await page.evaluate(() => window.__lineHalfMask.getState());
+  const selState = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   const selCleared = await page.evaluate(() => ({
     text: getSelection() ? getSelection().toString() : "no-sel",
     count: getSelection() ? getSelection().rangeCount : -1,
@@ -875,35 +875,35 @@ if (touchA.supported) {
 
   // 上半分・下半分は、選んだ全行の同じ側に固定される（ページ全体の奇偶とは違う）。
   for (const part of ["bottom", "top"]) {
-    await page.evaluate((p) => window.__lineHalfMask.setSelCoverage(p), part);
+    await page.evaluate((p) => window.__lineHalfMaskLite.setSelCoverage(p), part);
     const got = await readMasks(page);
     const m = matchMasks(got, fixedMasks(jaLines, part, selMeasured.viewport, 50));
     check("coverage " + part + ": that half of every selected line, none of the other", m.ok && jaLines.length >= 3 && got.every((g) => g.height < (jaLines[0].bottom - jaLines[0].top) * 0.6), m);
   }
-  await page.evaluate(() => window.__lineHalfMask.setSelCoverage("off"));
+  await page.evaluate(() => window.__lineHalfMaskLite.setSelCoverage("off"));
   const offMasks = await readMasks(page);
-  const offState = await page.evaluate(() => window.__lineHalfMask.getState());
+  const offState = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("coverage off paints nothing but keeps the overlay armed", offMasks.length === 0 && offState.selectionOn === true && offState.coverage === "off", { n: offMasks.length, offState });
-  const offCanvas = await page.evaluate(() => !!document.getElementById("line-half-mask-root"));
+  const offCanvas = await page.evaluate(() => !!document.getElementById("line-half-mask-lite-root"));
   check("coverage off removes the canvas", offCanvas === false, { offCanvas });
-  await page.evaluate(() => { const a = window.__lineHalfMask; a.setSelCoverage("top"); a.swap(); });
+  await page.evaluate(() => { const a = window.__lineHalfMaskLite; a.setSelCoverage("top"); a.swap(); });
   const swapped = await readMasks(page);
   check("swap on a selection flips top and bottom", matchMasks(swapped, fixedMasks(jaLines, "bottom", selMeasured.viewport, 50)).ok);
-  await page.evaluate(() => window.__lineHalfMask.setSelCoverage("full"));
+  await page.evaluate(() => window.__lineHalfMaskLite.setSelCoverage("full"));
 
   const currentSelMasks = await readMasks(page);
   const inside = currentSelMasks[0];
-  await page.evaluate(() => window.__lineHalfMask.pause(true));
+  await page.evaluate(() => window.__lineHalfMaskLite.pause(true));
   await page.mouse.click(inside.left + inside.width / 2, inside.top + inside.height / 2);
   await page.waitForTimeout(40);
-  const stillOn = await page.evaluate(() => window.__lineHalfMask.getState());
+  const stillOn = await page.evaluate(() => window.__lineHalfMaskLite.getState());
   check("clicking inside a selected line keeps the mode on", stillOn.selectionOn === true, stillOn);
 
   await page.mouse.click(16, 16);
   await page.waitForTimeout(40);
   const afterOut = await page.evaluate(() => ({
-    state: window.__lineHalfMask.getState(),
-    masks: window.__lineHalfMask.collect().length,
+    state: window.__lineHalfMaskLite.getState(),
+    masks: window.__lineHalfMaskLite.collect().length,
   }));
   const pageMasks = await readMasks(page);
   check("clicking outside the selection masks ends the mode", afterOut.state.selectionOn === false, afterOut);
@@ -917,8 +917,8 @@ if (touchA.supported) {
     const sel = getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-    window.__lineHalfMask.overlaySelection();
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.overlaySelection();
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(40);
   const touchProbe = await playGesture(page, [{ type: "start", points: [{ id: 1, x: 16, y: 16 }] }]);
@@ -926,7 +926,7 @@ if (touchA.supported) {
     check("touch tap-outside test needs Touch events", false, touchProbe);
   } else {
     await playGesture(page, [{ type: "end", points: [{ id: 1, x: 16, y: 150 }], delayMs: 20 }]);
-    const afterSwipe = await page.evaluate(() => window.__lineHalfMask.getState().selectionOn);
+    const afterSwipe = await page.evaluate(() => window.__lineHalfMaskLite.getState().selectionOn);
     check("a touch swipe (scroll) outside does not end selection mode", afterSwipe === true, afterSwipe);
     const mk = (await readMasks(page))[0];
     const ix = mk.left + mk.width / 2, iy = mk.top + mk.height / 2;
@@ -934,19 +934,19 @@ if (touchA.supported) {
       { type: "start", points: [{ id: 1, x: ix, y: iy }] },
       { type: "end", points: [{ id: 1, x: ix, y: iy }], delayMs: 30 },
     ]);
-    const afterInside = await page.evaluate(() => window.__lineHalfMask.getState().selectionOn);
+    const afterInside = await page.evaluate(() => window.__lineHalfMaskLite.getState().selectionOn);
     check("a touch tap inside the mask keeps selection mode", afterInside === true, afterInside);
     await playGesture(page, [
       { type: "start", points: [{ id: 1, x: 16, y: 16 }] },
       { type: "end", points: [{ id: 1, x: 16, y: 16 }], delayMs: 30 },
     ]);
-    const afterTapOut = await page.evaluate(() => window.__lineHalfMask.getState().selectionOn);
+    const afterTapOut = await page.evaluate(() => window.__lineHalfMaskLite.getState().selectionOn);
     check("a touch tap outside the mask ends selection mode (Android)", afterTapOut === false, afterTapOut);
   }
 
   // 古い選択は使わない（ポップアップから押したとき、ずっと前の選択を塗らない）。
   const stale = await page.evaluate(() => {
-    const api = window.__lineHalfMask;
+    const api = window.__lineHalfMaskLite;
     const el = document.getElementById("p-ja");
     const range = document.createRange();
     range.selectNodeContents(el);
@@ -975,8 +975,8 @@ if (touchA.supported) {
     const sel = getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-    window.__lineHalfMask.overlaySelection();
-    window.__lineHalfMask.pause(true);
+    window.__lineHalfMaskLite.overlaySelection();
+    window.__lineHalfMaskLite.pause(true);
   });
   await page.waitForTimeout(40);
   const partMasks = await readMasks(page);
@@ -986,7 +986,7 @@ if (touchA.supported) {
     !!(part && partMasks.length === 1 && part.width < firstJa.right - firstJa.left - 8 && Math.abs(part.left - firstJa.left) <= 2),
     part && { width: part.width, lineWidth: firstJa.right - firstJa.left, left: part.left, lineLeft: firstJa.left, n: partMasks.length }
   );
-  await page.evaluate(() => window.__lineHalfMask.endSelection());
+  await page.evaluate(() => window.__lineHalfMaskLite.endSelection());
 
   const lost = await page.evaluate(() => {
     const el = document.getElementById("p-ja");
@@ -997,9 +997,9 @@ if (touchA.supported) {
     sel.addRange(range);
     el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 80, clientY: 200 }));
     sel.removeAllRanges();
-    const ok = window.__lineHalfMask.overlaySelection();
-    window.__lineHalfMask.pause(true);
-    return { ok, state: window.__lineHalfMask.getState(), masks: window.__lineHalfMask.collect().length };
+    const ok = window.__lineHalfMaskLite.overlaySelection();
+    window.__lineHalfMaskLite.pause(true);
+    return { ok, state: window.__lineHalfMaskLite.getState(), masks: window.__lineHalfMaskLite.collect().length };
   });
   check(
     "contextmenu captures the range so overlaySelection still works after the selection is cleared",
@@ -1007,15 +1007,15 @@ if (touchA.supported) {
     lost
   );
   await page.screenshot({ path: path.join(shotDir, "desktop-selection.png"), fullPage: false });
-  await page.evaluate(() => window.__lineHalfMask.endSelection());
+  await page.evaluate(() => window.__lineHalfMaskLite.endSelection());
 
 }
 
-await page.evaluate(() => window.__lineHalfMask.toggle());
+await page.evaluate(() => window.__lineHalfMaskLite.toggle());
 await page.waitForTimeout(60);
 const off = await page.evaluate(() => ({
-  state: window.__lineHalfMask.getState(),
-  root: !!document.getElementById("line-half-mask-root"),
+  state: window.__lineHalfMaskLite.getState(),
+  root: !!document.getElementById("line-half-mask-lite-root"),
 }));
 check("toggle off removes overlay", off.state.on === false && off.root === false && off.state.selectionOn === false, off);
 await page.close();
@@ -1025,30 +1025,30 @@ await page.close();
 {
   const dpage = await openPage(browser, url, { width: 800, height: 700 });
   const api = (fn, arg) => dpage.evaluate(fn, arg);
-  const st = () => dpage.evaluate(() => window.__lineHalfMask.getState());
-  const apply = async (v) => { await dpage.evaluate((c) => window.__lineHalfMask.applyCoverage(c), v); await dpage.waitForTimeout(60); };
+  const st = () => dpage.evaluate(() => window.__lineHalfMaskLite.getState());
+  const apply = async (v) => { await dpage.evaluate((c) => window.__lineHalfMaskLite.applyCoverage(c), v); await dpage.waitForTimeout(60); };
   const sample = await dpage.evaluate(measureFn);
 
   // 何も選んでいない: ページ全体
   await apply("full");
   let state = await st();
-  check("D-pad ← with no selection turns the whole page on as 全行", state.on === true && state.pageFull === true && state.shown === "full" && state.selectionOn === false, state);
+  check("D-pad → with no selection turns the whole page on as 全行", state.on === true && state.pageFull === true && state.shown === "full" && state.selectionOn === false, state);
   check("page-wide オン masks every visible line completely", matchMasks(await readMasks(dpage), fixedMasks(sample.all, "full", sample.viewport)).ok);
   await apply("top");
   state = await st();
   check("D-pad ↑ on the page: alternating, first line's top half masked", state.on && !state.pageFull && state.parity === 1 && state.shown === "top", state);
   check("page-wide ↑ matches the alternating masks starting with the top half", matchMasks(await readMasks(dpage), expectedMasks(sample.all, 1, sample.viewport)).ok);
-  await dpage.evaluate(() => window.__lineHalfMask.pause(true));
+  await dpage.evaluate(() => window.__lineHalfMaskLite.pause(true));
   await dpage.screenshot({ path: path.join(shotDir, "desktop-black-top.png"), clip: { x: 0, y: 0, width: 800, height: 640 } });
   await apply("bottom");
   state = await st();
   check("D-pad ↓ on the page: alternating, first line's bottom half masked", state.on && !state.pageFull && state.parity === 0 && state.shown === "bottom", state);
   check("page-wide ↓ matches the alternating masks starting with the bottom half", matchMasks(await readMasks(dpage), expectedMasks(sample.all, 0, sample.viewport)).ok);
-  await dpage.evaluate(() => window.__lineHalfMask.pause(true));
+  await dpage.evaluate(() => window.__lineHalfMaskLite.pause(true));
   await dpage.screenshot({ path: path.join(shotDir, "desktop-black-bottom.png"), clip: { x: 0, y: 0, width: 800, height: 640 } });
   await apply("off");
   state = await st();
-  check("D-pad → turns the page off and removes the canvas", state.on === false && state.shown === "off" && (await dpage.evaluate(() => !document.getElementById("line-half-mask-root"))), state);
+  check("D-pad ← turns the page off and removes the canvas", state.on === false && state.shown === "off" && (await dpage.evaluate(() => !document.getElementById("line-half-mask-lite-root"))), state);
 
   // 選択あり: 選択範囲に効く。ページ全体は触らない。
   await dpage.evaluate(() => {
@@ -1064,28 +1064,28 @@ await page.close();
   check("D-pad ↑ with a selection overlays the selection only", state.selectionOn && state.shown === "top" && state.on === false, state);
   check("selection ↑ masks the top half of each selected line", matchMasks(await readMasks(dpage), fixedMasks(ja, "top", sample.viewport)).ok);
   await apply("full");
-  check("D-pad ← changes the running selection overlay to 全行", (await st()).shown === "full" && matchMasks(await readMasks(dpage), fixedMasks(ja, "full", sample.viewport)).ok);
+  check("D-pad → changes the running selection overlay to 全行", (await st()).shown === "full" && matchMasks(await readMasks(dpage), fixedMasks(ja, "full", sample.viewport)).ok);
   await apply("off");
   state = await st();
-  check("D-pad → ends the selection overlay and leaves the page off", state.selectionOn === false && state.on === false && state.shown === "off", state);
+  check("D-pad ← ends the selection overlay and leaves the page off", state.selectionOn === false && state.on === false && state.shown === "off", state);
 
   // 範囲を指定して視覚トレーニング
   await dpage.evaluate(() => { getSelection().removeAllRanges(); });
   await dpage.evaluate(() => { window.__mousedowns = 0; document.addEventListener("mousedown", () => { window.__mousedowns += 1; }); });
   const layerInfo = () => dpage.evaluate(() => {
-    const l = document.getElementById("line-half-mask-capture");
+    const l = document.getElementById("line-half-mask-lite-capture");
     if (!l) return null;
     const r = l.getBoundingClientRect();
     return { cursor: getComputedStyle(l).cursor, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, pos: getComputedStyle(l).position };
   });
-  const rootGone = () => dpage.evaluate(() => !document.getElementById("line-half-mask-root"));
+  const rootGone = () => dpage.evaluate(() => !document.getElementById("line-half-mask-lite-root"));
   const rectState = () => dpage.evaluate(() => {
-    const a = window.__lineHalfMask;
+    const a = window.__lineHalfMaskLite;
     const m = a.collect();
-    return { state: a.getState(), masks: m.map((r) => ({ left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height })), fx: !!a.fxInfo() };
+    return { state: a.getState(), masks: m.map((r) => ({ left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height })), stripes: !!a.stripeInfo().drawn };
   });
 
-  await dpage.evaluate(() => window.__lineHalfMask.trainRect());
+  await dpage.evaluate(() => window.__lineHalfMaskLite.trainRect());
   const layer = await layerInfo();
   check("rect mode: a transparent full-viewport capture layer with a crosshair cursor appears", layer && layer.cursor === "crosshair" && layer.pos === "fixed" && layer.w === layer.vw && layer.h === layer.vh, layer);
   check("rect mode: nothing is drawn before the drag", (await st()).selectionOn === false && (await rootGone()));
@@ -1094,7 +1094,7 @@ await page.close();
   await dpage.mouse.move(300, 300, { steps: 4 });
   await dpage.mouse.move(520, 420, { steps: 4 });
   const band = await dpage.evaluate(() => {
-    const l = document.getElementById("line-half-mask-capture");
+    const l = document.getElementById("line-half-mask-lite-capture");
     const b = l && l.firstElementChild;
     if (!b) return null;
     const r = b.getBoundingClientRect();
@@ -1107,11 +1107,11 @@ await page.close();
   check("rect mode: the capture layer is removed after the drag", (await layerInfo()) === null && (await st()).dragging === false);
   let rs = await rectState();
   const m0 = rs.masks[0];
-  check("rect mode: one overlay at the dragged rectangle, always 視覚増強 (fill setting is 黒塗り)",
-    rs.state.selectionOn && rs.state.rect && rs.state.fill === "black" && rs.fx && rs.masks.length === 1 &&
+  check("rect mode: one overlay at the dragged rectangle, always stripes (fill setting is 黒塗り)",
+    rs.state.selectionOn && rs.state.rect && rs.state.fill === "black" && rs.stripes && rs.masks.length === 1 &&
       Math.abs(m0.left - 120) <= 1 && Math.abs(m0.top - 160) <= 1 && Math.abs(m0.right - 520) <= 1 && Math.abs(m0.bottom - 420) <= 1, rs);
   const pix = await dpage.evaluate(() => {
-    const c = document.getElementById("line-half-mask-root");
+    const c = document.getElementById("line-half-mask-lite-root");
     const dpr = window.devicePixelRatio || 1;
     const ctx = c.getContext("2d");
     const count = (x, y, w, h) => {
@@ -1130,9 +1130,9 @@ await page.close();
   check("rect mode: nothing is drawn outside the rectangle", pix.outsideAbove.clear === pix.outsideAbove.total && pix.outsideRight.clear === pix.outsideRight.total && pix.outsideLeft.clear === pix.outsideLeft.total, pix);
   const through = await dpage.evaluate(() => {
     const e = document.elementFromPoint(300, 300);
-    return { id: e && e.id, tag: e && e.tagName, pe: getComputedStyle(document.getElementById("line-half-mask-root")).pointerEvents };
+    return { id: e && e.id, tag: e && e.tagName, pe: getComputedStyle(document.getElementById("line-half-mask-lite-root")).pointerEvents };
   });
-  check("rect mode: the stripes do not block the page (pointer-events none)", through.pe === "none" && through.id !== "line-half-mask-root", through);
+  check("rect mode: the stripes do not block the page (pointer-events none)", through.pe === "none" && through.id !== "line-half-mask-lite-root", through);
   await dpage.screenshot({ path: path.join(shotDir, "desktop-train-rect.png"), clip: { x: 0, y: 0, width: 800, height: 640 } });
   // ページに付いてスクロールする
   await dpage.evaluate(() => { window.scrollTo(0, 100); });
@@ -1153,18 +1153,18 @@ await page.close();
   check("rect mode: a click elsewhere ends it, removes the canvas, and still reaches the page", afterOut.selectionOn === false && (await rootGone()) && downsAfter === downsBefore + 2, { afterOut, downsBefore, downsAfter });
 
   // 小さなドラッグ・Esc
-  await dpage.evaluate(() => window.__lineHalfMask.trainRect());
+  await dpage.evaluate(() => window.__lineHalfMaskLite.trainRect());
   await dpage.mouse.move(200, 200);
   await dpage.mouse.down();
   await dpage.mouse.move(203, 202);
   await dpage.mouse.up();
   await dpage.waitForTimeout(60);
   check("rect mode: a tiny drag cancels (no overlay, layer removed)", (await st()).selectionOn === false && (await layerInfo()) === null && (await rootGone()));
-  await dpage.evaluate(() => window.__lineHalfMask.trainRect());
+  await dpage.evaluate(() => window.__lineHalfMaskLite.trainRect());
   await dpage.keyboard.press("Escape");
   await dpage.waitForTimeout(40);
   check("rect mode: Esc before dragging cancels", (await st()).dragging === false && (await layerInfo()) === null && (await rootGone()));
-  await dpage.evaluate(() => window.__lineHalfMask.trainRect());
+  await dpage.evaluate(() => window.__lineHalfMaskLite.trainRect());
   await dpage.mouse.move(150, 150);
   await dpage.mouse.down();
   await dpage.mouse.move(400, 300, { steps: 3 });
@@ -1172,7 +1172,7 @@ await page.close();
   await dpage.mouse.up();
   await dpage.waitForTimeout(60);
   check("rect mode: Esc during the drag cancels", (await st()).selectionOn === false && (await layerInfo()) === null && (await rootGone()));
-  await dpage.evaluate(() => window.__lineHalfMask.startRect({ left: 100, top: 100, width: 200, height: 120 }));
+  await dpage.evaluate(() => window.__lineHalfMaskLite.startRect({ left: 100, top: 100, width: 200, height: 120 }));
   await dpage.waitForTimeout(60);
   check("rect overlay is up before Esc", (await st()).rect === true);
   await apply("top");
@@ -1184,9 +1184,9 @@ await page.close();
   check("rect mode: Esc ends the stripes", (await st()).selectionOn === false && (await rootGone()));
 
   // 範囲の指定と選択範囲は同時に出ない。ページ全体のマスクは終われば戻る。
-  await dpage.evaluate(() => window.__lineHalfMask.start());
+  await dpage.evaluate(() => window.__lineHalfMaskLite.start());
   await dpage.waitForTimeout(60);
-  await dpage.evaluate(() => window.__lineHalfMask.startRect({ left: 100, top: 100, width: 300, height: 200 }));
+  await dpage.evaluate(() => window.__lineHalfMaskLite.startRect({ left: 100, top: 100, width: 300, height: 200 }));
   await dpage.waitForTimeout(60);
   rs = await rectState();
   check("a rectangle hides the page-wide mask while it is shown", rs.state.rect && rs.state.on && rs.masks.length === 1, rs);
@@ -1196,12 +1196,12 @@ await page.close();
     const sel = getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-    window.__lineHalfMask.overlaySelection();
+    window.__lineHalfMaskLite.overlaySelection();
   });
   await dpage.waitForTimeout(60);
   state = await st();
   check("starting a selection overlay replaces the rectangle", state.selectionOn && state.rect === false, state);
-  await dpage.evaluate(() => { getSelection().removeAllRanges(); window.__lineHalfMask.trainRect(); });
+  await dpage.evaluate(() => { getSelection().removeAllRanges(); window.__lineHalfMaskLite.trainRect(); });
   await dpage.mouse.move(100, 100);
   await dpage.mouse.down();
   await dpage.mouse.move(380, 260, { steps: 3 });
@@ -1221,9 +1221,9 @@ await page.close();
 const mobile = { width: 360, height: 1800 };
 const mpage = await openPage(browser, url, mobile);
 await mpage.screenshot({ path: path.join(shotDir, "mobile-off.png") });
-await mpage.evaluate(() => window.__lineHalfMask.start());
+await mpage.evaluate(() => window.__lineHalfMaskLite.start());
 await mpage.waitForTimeout(80);
-await mpage.evaluate(() => window.__lineHalfMask.pause(true));
+await mpage.evaluate(() => window.__lineHalfMaskLite.pause(true));
 await mpage.screenshot({ path: path.join(shotDir, "mobile-normal.png") });
 const mA = await mpage.evaluate(measureFn);
 const mActualA = await readMasks(mpage);
@@ -1235,9 +1235,9 @@ check(
   { lines: mA.all.length }
 );
 
-await mpage.evaluate(() => window.__lineHalfMask.swap());
+await mpage.evaluate(() => window.__lineHalfMaskLite.swap());
 await mpage.waitForTimeout(80);
-await mpage.evaluate(() => window.__lineHalfMask.pause(true));
+await mpage.evaluate(() => window.__lineHalfMaskLite.pause(true));
 await mpage.screenshot({ path: path.join(shotDir, "mobile-flipped.png") });
 const mB = await mpage.evaluate(measureFn);
 const mActualB = await readMasks(mpage);
@@ -1358,7 +1358,35 @@ await mpage.close();
     buttons: [...document.querySelectorAll("button")].map((b) => b.id || b.dataset.coverage),
   }));
   check("popup has no オンにする / 塗りを入れ替え / 選択範囲に重ねる buttons and no stripe settings", removedUi.ids.length === 0, removedUi);
-  check("popup buttons are only the D-pad and the shortcut reset", removedUi.buttons.join() === "top,full,off,bottom,shortcut-reset", removedUi);
+  check("popup buttons are only the D-pad and the shortcut reset", removedUi.buttons.join() === "top,off,full,bottom,shortcut-reset", removedUi);
+  // 縞の設定: 既定は幅 5 px・速さ 2 px/秒。向きと回転の設定はない。保存は stripes のキー。
+  const stripeUi0 = await popupPage.evaluate(() => ({
+    hidden: document.getElementById("stripes-panel").hidden,
+    width: document.getElementById("st-width").value,
+    widthText: document.getElementById("st-width-v").textContent,
+    speedText: document.getElementById("st-speed-v").textContent,
+    inputs: [...document.querySelectorAll("#stripes-panel input")].map((e) => e.id || e.name),
+    dirRadios: document.querySelectorAll('input[name$="dir"]').length,
+  }));
+  check("popup: the stripe settings are hidden while the fill is 黒塗り, and have no direction or rotation controls",
+    stripeUi0.hidden === true && stripeUi0.dirRadios === 0 && stripeUi0.inputs.join() === "st-speed,st-width,st-color,st-color,st-hue", stripeUi0);
+  check("popup: stripe width defaults to 5 px and speed to 2 px/s", stripeUi0.width === "5" && stripeUi0.widthText === "縞の幅 5 px" && stripeUi0.speedText === "流れる速さ 2 px/秒", stripeUi0);
+  await popupPage.click('input[name="fill"][value="stripes"]');
+  await popupPage.fill("#st-width", "8");
+  await popupPage.waitForTimeout(80);
+  const stripeUi1 = await popupPage.evaluate(() => ({ hidden: document.getElementById("stripes-panel").hidden, fill: window.__storage.fill, cfg: window.__storage.stripes, text: document.getElementById("st-width-v").textContent }));
+  check("popup: choosing 縞 shows the settings; changing the width saves stripes.width", stripeUi1.hidden === false && stripeUi1.fill === "stripes" && stripeUi1.cfg && stripeUi1.cfg.width === 8 && stripeUi1.cfg.speed === 2 && stripeUi1.text === "縞の幅 8 px", stripeUi1);
+  await popupPage.click('input[name="st-color"][value="1"]');
+  await popupPage.waitForTimeout(60);
+  const stripeUi2 = await popupPage.evaluate(() => ({ hue: document.getElementById("st-color-panel").hidden, cfg: window.__storage.stripes }));
+  check("popup: 色モード shows the hue-rate slider and is saved", stripeUi2.hue === false && stripeUi2.cfg.color === 1, stripeUi2);
+  await popupPage.click('input[name="st-color"][value="0"]');
+  await popupPage.fill("#st-width", "5");
+  await popupPage.click('.pad [data-coverage="full"]');
+  await popupPage.waitForTimeout(80);
+  await popupPage.screenshot({ path: path.join(shotDir, "popup-stripes.png"), fullPage: true });
+  await popupPage.click('input[name="fill"][value="black"]');
+  await popupPage.waitForTimeout(60);
   await popupPage.screenshot({ path: path.join(shotDir, "popup-shortcuts.png"), fullPage: true });
 
   await popupPage.click("#shortcut-toggle");
@@ -1429,15 +1457,15 @@ await mpage.close();
   check("Android popup hides shortcut settings", androidUi.hidden === true && androidUi.hasClass === false, androidUi);
   check("Android popup shows the ratio field", androidUi.ratio === "50", androidUi);
   const idlePad = await androidPage.evaluate(() => [...document.querySelectorAll(".pad [data-coverage]")].map((e) => e.dataset.dir + ":" + e.dataset.coverage + ":" + e.textContent + ":" + e.classList.contains("on") + ":" + e.tabIndex));
-  check("Android popup: idle D-pad is 上半分/オン/オフ/下半分 with オフ highlighted",
-    idlePad.join() === "up:top:上半分:false:-1,left:full:オン:false:-1,right:off:オフ:true:-1,down:bottom:下半分:false:-1", idlePad);
+  check("Android popup: idle D-pad is 上=上半分, 左=オフ, 右=オン, 下=下半分 with オフ highlighted",
+    idlePad.join() === "up:top:上半分:false:-1,left:off:オフ:true:-1,right:full:オン:false:-1,down:bottom:下半分:false:-1", idlePad);
   const padState = () => androidPage.evaluate(() => ({
     on: [...document.querySelectorAll(".pad button.on")].map((b) => b.dataset.coverage).join(),
     status: document.getElementById("status").textContent,
     msgs: window.__messages.filter((m) => m && m.type === "applyCoverage").map((m) => m.coverage),
     stored: window.__storage.coverage,
     fill: window.__storage.fill,
-    enhHidden: document.getElementById("enhance-panel").hidden,
+    stripesHidden: document.getElementById("stripes-panel").hidden,
   }));
   // 何も選んでいない: ページ全体
   await androidPage.evaluate(() => { window.__hasSelection = false; });
@@ -1453,11 +1481,11 @@ await mpage.close();
   await androidPage.click('.pad [data-coverage="full"]');
   await androidPage.waitForTimeout(60);
   st = await padState();
-  check("Android popup: ← shows オン for the whole page", st.on === "full" && st.status === "いま: ページ全体（オン）", st);
+  check("Android popup: → shows オン for the whole page", st.on === "full" && st.status === "いま: ページ全体（オン）", st);
   await androidPage.click('.pad [data-coverage="off"]');
   await androidPage.waitForTimeout(60);
   st = await padState();
-  check("Android popup: → turns everything off and keeps the last stored coverage",
+  check("Android popup: ← turns everything off and keeps the last stored coverage",
     st.on === "off" && st.status === "いま: オフ" && st.stored === "full" && st.msgs.slice(-1)[0] === "off", st);
   // 選択あり: 選択範囲
   await androidPage.evaluate(() => { window.__hasSelection = true; });
@@ -1465,18 +1493,18 @@ await mpage.close();
   await androidPage.waitForTimeout(60);
   st = await padState();
   check("Android popup: with a selection the same ↑ targets the selection", st.on === "top" && st.status === "いま: 選択範囲（上半分）", st);
-  await androidPage.click('input[name="fill"][value="enhance"]');
+  await androidPage.click('input[name="fill"][value="stripes"]');
   await androidPage.waitForTimeout(60);
   st = await padState();
-  check("Android popup: choosing 視覚増強 saves the fill and shows its settings", st.fill === "enhance" && st.enhHidden === false, st);
+  check("Android popup: choosing 縞 saves the fill and shows its settings", st.fill === "stripes" && st.stripesHidden === false, st);
   await androidPage.click('.pad [data-coverage="off"]');
   await androidPage.waitForTimeout(60);
 
   // 矢印キーは開いたときから同じ操作。数値欄にフォーカスがあるときは渡す。
-  await androidPage.keyboard.press("ArrowLeft");
+  await androidPage.keyboard.press("ArrowRight");
   await androidPage.waitForTimeout(60);
   st = await padState();
-  check("Android popup: ← key applies オン and saves coverage full", st.msgs.slice(-1)[0] === "full" && st.on === "full" && st.stored === "full", st);
+  check("Android popup: → key applies オン and saves coverage full", st.msgs.slice(-1)[0] === "full" && st.on === "full" && st.stored === "full", st);
   await androidPage.waitForTimeout(80);
   const beforeCount = await androidPage.evaluate(() => window.__messages.length);
   await androidPage.focus("#ratio");
@@ -1601,7 +1629,7 @@ await mpage.close();
     async function clickViaBackground(fill, action) {
       await m.send("Marionette:SetContext", { value: "chrome" });
       const opened = m.val(await m.send("WebDriver:ExecuteScript", {
-        script: `const policy = WebExtensionPolicy.getByID("line.half.mask@kofu.com");
+        script: `const policy = WebExtensionPolicy.getByID("line.half.mask.lite@kofu.com");
           const ext = policy.extension;
           const win = Services.wm.getMostRecentWindow("navigator:browser");
           const contentTab = win.gBrowser.selectedTab;
@@ -1665,7 +1693,7 @@ await mpage.close();
     menuPath.sent = first.sent;
     menuPath.res = first.sent && first.sent.res;
     const after = m.val(await m.send("WebDriver:ExecuteScript", {
-      script: `const root = document.getElementById("line-half-mask-root");
+      script: `const root = document.getElementById("line-half-mask-lite-root");
         return {
           href: location.href,
           hasRoot: !!root,
@@ -1673,16 +1701,16 @@ await mpage.close();
           width: root && root.width,
           height: root && root.height,
           selectionRemaining: !!(getSelection() && getSelection().toString()),
-          picker: !!document.getElementById("line-half-mask-picker"),
+          picker: !!document.getElementById("line-half-mask-lite-picker"),
         };`,
       args: [],
     }));
     menuPath.after = after;
     // 窓の操作は、本物のアドオンの content script に届く keydown で確かめる。
-    const pickerState = `const h = document.getElementById("line-half-mask-picker");
+    const pickerState = `const h = document.getElementById("line-half-mask-lite-picker");
       return { picker: !!h, checked: h && h.shadowRoot ? [...h.shadowRoot.querySelectorAll('[aria-checked="true"]')].map((b) => b.dataset.coverage) : null,
         labels: h && h.shadowRoot ? [...h.shadowRoot.querySelectorAll("button")].map((b) => b.textContent) : null,
-        root: !!document.getElementById("line-half-mask-root"), focus: document.activeElement && document.activeElement.id };`;
+        root: !!document.getElementById("line-half-mask-lite-root"), focus: document.activeElement && document.activeElement.id };`;
     const key = (k) => `window.dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", bubbles: true, cancelable: true })); `;
     menuPath.pickerOpen = m.val(await m.send("WebDriver:ExecuteScript", { script: pickerState, args: [] }));
     {
@@ -1695,11 +1723,11 @@ await mpage.close();
       const shot = m.val(await m.send("WebDriver:TakeScreenshot", { full: false, hash: false }));
       if (typeof shot === "string" && shot.length > 100) fs.writeFileSync(path.join(shotDir, "desktop-picker-menu-bottom.png"), Buffer.from(shot, "base64"));
     }
-    await m.send("WebDriver:ExecuteScript", { script: key("ArrowRight") + "return true;", args: [] });
+    await m.send("WebDriver:ExecuteScript", { script: key("ArrowLeft") + "return true;", args: [] });
     menuPath.pickerRight = m.val(await m.send("WebDriver:ExecuteScript", { script: pickerState, args: [] }));
     await m.send("WebDriver:ExecuteScript", { script: key("ArrowUp") + "return true;", args: [] });
     menuPath.pickerUp = m.val(await m.send("WebDriver:ExecuteScript", { script: pickerState, args: [] }));
-    await m.send("WebDriver:ExecuteScript", { script: key("ArrowLeft") + "return true;", args: [] });
+    await m.send("WebDriver:ExecuteScript", { script: key("ArrowRight") + "return true;", args: [] });
     menuPath.pickerHome = m.val(await m.send("WebDriver:ExecuteScript", { script: pickerState, args: [] }));
     await m.send("WebDriver:ExecuteScript", { script: key("Escape") + "return true;", args: [] });
     menuPath.pickerClosed = m.val(await m.send("WebDriver:ExecuteScript", { script: pickerState, args: [] }));
@@ -1723,10 +1751,10 @@ await mpage.close();
         return true;`,
       args: [],
     });
-    const second = await clickViaBackground("enhance");
-    menuPath.enhanceRes = second.sent && second.sent.res;
-    menuPath.enhanceAfter = m.val(await m.send("WebDriver:ExecuteScript", {
-      script: `const c = document.getElementById("line-half-mask-root");
+    const second = await clickViaBackground("stripes");
+    menuPath.stripesRes = second.sent && second.sent.res;
+    menuPath.stripesAfter = m.val(await m.send("WebDriver:ExecuteScript", {
+      script: `const c = document.getElementById("line-half-mask-lite-root");
         if (!c) return { hasCanvas: false };
         const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
         let opaque = 0, odd = 0;
@@ -1743,8 +1771,8 @@ await mpage.close();
     {
       const shot = m.val(await m.send("WebDriver:TakeScreenshot", { full: false, hash: false }));
       if (typeof shot === "string" && shot.length > 100) {
-        fs.writeFileSync(path.join(shotDir, "desktop-enhance-menu.png"), Buffer.from(shot, "base64"));
-        menuPath.enhanceScreenshot = true;
+        fs.writeFileSync(path.join(shotDir, "desktop-stripes-menu.png"), Buffer.from(shot, "base64"));
+        menuPath.stripesScreenshot = true;
       }
     }
     // 何も選んでいないときのメニュー項目: 捕捉層が出て、ドラッグで視覚増強の長方形になる。
@@ -1757,12 +1785,12 @@ await mpage.close();
     const third = await clickViaBackground(null, "train");
     menuPath.trainRes = third.sent && third.sent.res;
     menuPath.trainLayer = m.val(await m.send("WebDriver:ExecuteScript", {
-      script: `const l = document.getElementById("line-half-mask-capture");
-        return { layer: !!l, cursor: l && getComputedStyle(l).cursor, root: !!document.getElementById("line-half-mask-root") };`,
+      script: `const l = document.getElementById("line-half-mask-lite-capture");
+        return { layer: !!l, cursor: l && getComputedStyle(l).cursor, root: !!document.getElementById("line-half-mask-lite-root") };`,
       args: [],
     }));
     await m.send("WebDriver:ExecuteScript", {
-      script: `const l = document.getElementById("line-half-mask-capture");
+      script: `const l = document.getElementById("line-half-mask-lite-capture");
         const ev = (t, x, y) => new MouseEvent(t, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
         l.dispatchEvent(ev("mousedown", 120, 160));
         window.dispatchEvent(ev("mousemove", 300, 300));
@@ -1773,8 +1801,8 @@ await mpage.close();
     });
     await sleep(150);
     menuPath.trainAfter = m.val(await m.send("WebDriver:ExecuteScript", {
-      script: `const c = document.getElementById("line-half-mask-root");
-        const out = { layer: !!document.getElementById("line-half-mask-capture"), hasCanvas: !!c };
+      script: `const c = document.getElementById("line-half-mask-lite-root");
+        const out = { layer: !!document.getElementById("line-half-mask-lite-capture"), hasCanvas: !!c };
         if (!c) return out;
         const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
         let opaque = 0, odd = 0;
@@ -1805,7 +1833,7 @@ await mpage.close();
   }
   check(
     "real add-on menu path: background debugMenuClick masks and then clears the page selection",
-    !!(menuPath.installed === "line.half.mask@kofu.com" &&
+    !!(menuPath.installed === "line.half.mask.lite@kofu.com" &&
       menuPath.prep && menuPath.prep.selectionRemaining === true &&
       menuPath.res && menuPath.res.ok === true && menuPath.res.selectionOn === true &&
       menuPath.after && menuPath.after.hasRoot && menuPath.after.tag === "CANVAS" &&
@@ -1814,8 +1842,8 @@ await mpage.close();
     menuPath
   );
   check(
-    "real add-on menu path: the D-pad opens with オン selected; arrows apply directly (↓ 下半分, → オフ and no canvas, ↑ 上半分, ← オン); Esc closes it and keeps the overlay",
-    !!(menuPath.pickerOpen && menuPath.pickerOpen.picker && menuPath.pickerOpen.labels && menuPath.pickerOpen.labels.join() === "上半分,オン,オフ,下半分" &&
+    "real add-on menu path: the D-pad opens with オン selected; arrows apply directly (↓ 下半分, ← オフ and no canvas, ↑ 上半分, → オン); Esc closes it and keeps the overlay",
+    !!(menuPath.pickerOpen && menuPath.pickerOpen.picker && menuPath.pickerOpen.labels && menuPath.pickerOpen.labels.join() === "上半分,オフ,オン,下半分" &&
       menuPath.pickerOpen.checked.join() === "full" && !menuPath.pickerOpen.focus &&
       menuPath.pickerDown && menuPath.pickerDown.checked.join() === "bottom" &&
       menuPath.pickerRight && menuPath.pickerRight.checked.join() === "off" && menuPath.pickerRight.root === false &&
@@ -1825,12 +1853,12 @@ await mpage.close();
     { open: menuPath.pickerOpen, down: menuPath.pickerDown, right: menuPath.pickerRight, up: menuPath.pickerUp, home: menuPath.pickerHome, closed: menuPath.pickerClosed, error: menuPath.error }
   );
   check(
-    "real add-on menu path: debugMenuClick with the enhance fill draws crisp black and white stripes and clears the selection",
-    !!(menuPath.enhanceRes && menuPath.enhanceRes.ok === true && menuPath.enhanceRes.selectionOn === true && menuPath.enhanceRes.fill === "enhance" &&
-      menuPath.enhanceAfter && menuPath.enhanceAfter.hasCanvas && menuPath.enhanceAfter.pe === "none" &&
-      menuPath.enhanceAfter.opaque > 1000 && menuPath.enhanceAfter.odd === 0 &&
-      menuPath.enhanceAfter.selectionRemaining === false && menuPath.enhanceScreenshot),
-    { res: menuPath.enhanceRes, after: menuPath.enhanceAfter, shot: menuPath.enhanceScreenshot, error: menuPath.error }
+    "real add-on menu path: debugMenuClick with the stripes fill draws crisp black and white stripes and clears the selection",
+    !!(menuPath.stripesRes && menuPath.stripesRes.ok === true && menuPath.stripesRes.selectionOn === true && menuPath.stripesRes.fill === "stripes" &&
+      menuPath.stripesAfter && menuPath.stripesAfter.hasCanvas && menuPath.stripesAfter.pe === "none" &&
+      menuPath.stripesAfter.opaque > 1000 && menuPath.stripesAfter.odd === 0 &&
+      menuPath.stripesAfter.selectionRemaining === false && menuPath.stripesScreenshot),
+    { res: menuPath.stripesRes, after: menuPath.stripesAfter, shot: menuPath.stripesScreenshot, error: menuPath.error }
   );
   check(
     "real add-on menu path: the 範囲を指定して視覚トレーニング item shows a crosshair capture layer, and a drag leaves crisp stripes with the layer removed",

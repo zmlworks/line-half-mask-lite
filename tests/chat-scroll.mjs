@@ -21,7 +21,7 @@ const { firefox } = loadPlaywright();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const srcDir = path.join(root, "src");
-const contentJs = fs.readFileSync(path.join(srcDir, "enhance.js"), "utf8") + "\n" +
+const contentJs = fs.readFileSync(path.join(srcDir, "stripes.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(srcDir, "content.js"), "utf8");
 
 let failed = 0, total = 0;
@@ -46,9 +46,9 @@ function startServer() {
 }
 
 const measure = () => {
-  const canvas = document.getElementById("line-half-mask-root");
+  const canvas = document.getElementById("line-half-mask-lite-root");
   if (!canvas) return { bad: -1, visible: 0, hasCanvas: false };
-  const lines = window.__lineHalfMask.collectLines();
+  const lines = window.__lineHalfMaskLite.collectLines();
   const ctx = canvas.getContext("2d");
   const dpr = window.devicePixelRatio || 1;
   const cr = canvas.getBoundingClientRect();
@@ -79,8 +79,8 @@ async function openChat(mode) {
   const q = mode ? ("?mode=" + mode) : "";
   await page.goto(base + "/tests/chat-scroll.html" + q, { waitUntil: "load" });
   await page.addScriptTag({ content: contentJs });
-  await page.waitForFunction(() => window.__lineHalfMask);
-  await page.evaluate(() => { window.__lineHalfMask.start(); window.__lineHalfMask.pause(true); });
+  await page.waitForFunction(() => window.__lineHalfMaskLite);
+  await page.evaluate(() => { window.__lineHalfMaskLite.start(); window.__lineHalfMaskLite.pause(true); });
   await page.waitForTimeout(80);
   return page;
 }
@@ -143,7 +143,7 @@ function thread() {
 // 視覚増強も、同じ内側スクロール（Shadow DOM）で選択範囲に付いてくる。
 {
   const page = await openChat("shadow");
-  await page.evaluate(() => window.__lineHalfMask.stop());
+  await page.evaluate(() => window.__lineHalfMaskLite.stop());
   const started = await page.evaluate(() => {
     const thread = document.getElementById("shadow-host").shadowRoot.getElementById("thread");
     const bubbles = thread.querySelectorAll(".bubble");
@@ -154,20 +154,20 @@ function thread() {
     sel.removeAllRanges();
     sel.addRange(range);
     document.dispatchEvent(new Event("selectionchange"));
-    const ok = window.__lineHalfMask.overlaySelection({ fill: "enhance" });
-    window.__lineHalfMask.setEnhance({ speed: 0, width: 8 });
-    return { ok, n: (window.__lineHalfMask.fxInfo() || {}).rects.length };
+    const ok = window.__lineHalfMaskLite.overlaySelection({ fill: "stripes" });
+    window.__lineHalfMaskLite.setStripes({ speed: 0, width: 8 });
+    return { ok, n: (window.__lineHalfMaskLite.stripeInfo() || {}).rects.length };
   });
-  check("enhance starts on text inside the shadow thread", started.ok && started.n > 0, started);
-  const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.__lineHalfMask.fxInfo())));
+  check("stripes start on text inside the shadow thread", started.ok && started.n > 0, started);
+  const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.__lineHalfMaskLite.stripeInfo())));
   await page.evaluate(() => {
     document.getElementById("shadow-host").shadowRoot.getElementById("thread").scrollTop = 80;
   });
   await page.waitForTimeout(250);
-  const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.__lineHalfMask.fxInfo())));
+  const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.__lineHalfMaskLite.stripeInfo())));
   const moved = before.rects[0] && after.rects[0] && Math.abs((before.rects[0].top - after.rects[0].top) - 80) < 2;
-  check("enhance follows a shadow-dom inner scroll (shared box moves with the text)",
-    moved && after.box.h === before.box.h, { beforeTop: before.rects[0] && before.rects[0].top, afterTop: after.rects[0] && after.rects[0].top, h: after.box && after.box.h });
+  check("stripes follow a shadow-dom inner scroll (masks move with the text)",
+    moved, { beforeTop: before.rects[0] && before.rects[0].top, afterTop: after.rects[0] && after.rects[0].top });
   await page.close();
 }
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>行の半分マスク</title>
+  <title>行の半分マスク ライト</title>
   <style>
     body {
       font: 16px/1.4 sans-serif;
@@ -52,17 +52,6 @@
       display: block;
       margin: 0 0 8px;
     }
-    .check {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 13px;
-      margin: 0 0 8px;
-    }
-    .check input {
-      width: auto;
-      margin: 0;
-    }
     .shortcut span, .ratio span {
       display: block;
       font-size: 12px;
@@ -82,16 +71,16 @@
       outline: 2px solid #222;
       outline-offset: 1px;
     }
-    .enh {
+    .slider {
       display: block;
       margin: 0 0 8px;
     }
-    .enh span, .radios > span {
+    .slider span, .radios > span {
       display: block;
       font-size: 12px;
       margin: 0 0 3px;
     }
-    .enh input[type="range"] {
+    .slider input[type="range"] {
       display: block;
       box-sizing: border-box;
       width: 100%;
@@ -146,12 +135,6 @@
     #status {
       margin: 0 0 8px;
     }
-    .note + .radios {
-      margin-top: 8px;
-    }
-    .panel {
-      margin: 0 0 0 0;
-    }
     .panel[hidden] {
       display: none;
     }
@@ -162,14 +145,14 @@
   </style>
 </head>
 <body>
-  <h1>行の半分マスク</h1>
+  <h1>行の半分マスク ライト</h1>
   <p id="status" class="note"></p>
   <div class="pad-wrap">
     <span>操作（矢印キーでも）</span>
     <div class="pad" role="radiogroup" aria-label="操作">
       <button type="button" tabindex="-1" role="radio" data-coverage="top" data-dir="up">上半分</button>
-      <button type="button" tabindex="-1" role="radio" data-coverage="full" data-dir="left">オン</button>
-      <button type="button" tabindex="-1" role="radio" data-coverage="off" data-dir="right">オフ</button>
+      <button type="button" tabindex="-1" role="radio" data-coverage="off" data-dir="left">オフ</button>
+      <button type="button" tabindex="-1" role="radio" data-coverage="full" data-dir="right">オン</button>
       <button type="button" tabindex="-1" role="radio" data-coverage="bottom" data-dir="down">下半分</button>
     </div>
   </div>
@@ -177,69 +160,33 @@
   <div class="radios">
     <span>塗り</span>
     <label><input type="radio" name="fill" value="black">黒塗り</label>
-    <label><input type="radio" name="fill" value="enhance">視覚増強</label>
+    <label><input type="radio" name="fill" value="stripes">縞</label>
   </div>
   <label class="ratio">
     <span>マスクの割合（パーセント）</span>
     <input id="ratio" type="number" min="50" max="90" step="1" value="50">
   </label>
   <p class="note">50 から 90 までの整数です。</p>
-  <div id="enhance-panel" class="panel">
-  <h2>視覚増強の設定</h2>
-  <label class="check">
-    <input id="enh-auto" type="checkbox">
-    <span>ゆっくりランダムに変化</span>
+  <div id="stripes-panel" class="panel">
+  <h2>縞の設定</h2>
+  <p class="note">縞は 45 度で、横に流れます。流れる向きは、始めるたびに左右どちらかに決まります。</p>
+  <label class="slider">
+    <span id="st-speed-v"></span>
+    <input id="st-speed" type="range" min="0" max="1000" step="1">
   </label>
-  <div id="enh-auto-panel" class="panel">
-    <label class="enh">
-      <span id="enh-dist-v"></span>
-      <input id="enh-dist" type="range" min="0" max="1000" step="1">
-    </label>
-    <p id="enh-hint" class="note"></p>
-  </div>
-  <div id="enh-manual-panel" class="panel">
-    <label class="enh">
-      <span id="enh-speed-v"></span>
-      <input id="enh-speed" type="range" min="0" max="1000" step="1">
-    </label>
-    <div class="radios">
-      <span>流れの向き</span>
-      <label><input type="radio" name="enh-dir" value="1">順方向</label>
-      <label><input type="radio" name="enh-dir" value="-1">逆方向</label>
-    </div>
-    <label class="check">
-      <input id="enh-rotate" type="checkbox">
-      <span>回転させる</span>
-    </label>
-    <div id="enh-rot-panel" class="panel">
-      <label class="enh">
-        <span id="enh-rot-v"></span>
-        <input id="enh-rot" type="range" min="0" max="1000" step="1">
-      </label>
-      <div class="radios">
-        <span>回転の向き</span>
-        <label><input type="radio" name="enh-rotdir" value="1">時計回り</label>
-        <label><input type="radio" name="enh-rotdir" value="-1">反時計回り</label>
-      </div>
-      <label class="check">
-        <input id="enh-wander" type="checkbox">
-        <span>回転の軸を動かす</span>
-      </label>
-    </div>
-  </div>
-  <label class="enh">
-    <span id="enh-width-v"></span>
-    <input id="enh-width" type="range" min="1" max="64" step="1">
+  <label class="slider">
+    <span id="st-width-v"></span>
+    <input id="st-width" type="range" min="1" max="40" step="1">
   </label>
   <div class="radios">
     <span>色</span>
-    <label><input type="radio" name="enh-color" value="0">白黒</label>
-    <label><input type="radio" name="enh-color" value="1">色モード</label>
+    <label><input type="radio" name="st-color" value="0">白黒</label>
+    <label><input type="radio" name="st-color" value="1">色モード</label>
   </div>
-  <div id="enh-color-panel" class="panel">
-    <label class="enh">
-      <span id="enh-hue-v"></span>
-      <input id="enh-hue" type="range" min="0" max="1000" step="1">
+  <div id="st-color-panel" class="panel">
+    <label class="slider">
+      <span id="st-hue-v"></span>
+      <input id="st-hue" type="range" min="0" max="1000" step="1">
     </label>
   </div>
   </div>
@@ -256,7 +203,7 @@
     <button id="shortcut-reset" type="button">既定に戻す</button>
     <p id="shortcut-msg" class="note"></p>
   </section>
-  <script src="enhance.js"></script>
+  <script src="stripes.js"></script>
   <script src="shortcuts.js"></script>
   <script src="popup.js"></script>
 </body>

@@ -1,6 +1,6 @@
 const api = typeof browser !== "undefined" ? browser : chrome;
 const SH = globalThis.LineHalfMaskShortcuts;
-const EN = globalThis.LineHalfMaskEnhance;
+const ST = globalThis.LineHalfMaskStripes;
 
 const status = document.getElementById("status");
 const shortcutsBox = document.getElementById("shortcuts");
@@ -33,7 +33,7 @@ function clampRatio(v) {
   return n;
 }
 
-const KEY_COVERAGE = { ArrowLeft: "full", ArrowRight: "off", ArrowUp: "top", ArrowDown: "bottom" };
+const KEY_COVERAGE = { ArrowLeft: "off", ArrowRight: "full", ArrowUp: "top", ArrowDown: "bottom" };
 
 function choice(name) {
   const el = document.querySelector('input[name="' + name + '"]:checked');
@@ -48,7 +48,7 @@ function setChoice(name, value) {
 
 function showFill(fill) {
   setChoice("fill", fill);
-  document.getElementById("enhance-panel").hidden = fill !== "enhance";
+  document.getElementById("stripes-panel").hidden = fill !== "stripes";
 }
 
 function showCoverage(v) {
@@ -98,7 +98,7 @@ async function loadChoices() {
   try {
     if (api.storage && api.storage.local) res = await api.storage.local.get(["fill"]);
   } catch (_) {}
-  showFill(res && res.fill === "enhance" ? "enhance" : "black");
+  showFill(res && res.fill === "stripes" ? "stripes" : "black");
 }
 
 // 十字: 効く先はページ側が決める（選択範囲があればそれ、なければページ全体）。
@@ -274,113 +274,60 @@ ratioInput.addEventListener("keydown", (e) => {
   }
 });
 
-const enh = {
-  auto: document.getElementById("enh-auto"),
-  autoPanel: document.getElementById("enh-auto-panel"),
-  manualPanel: document.getElementById("enh-manual-panel"),
-  dist: document.getElementById("enh-dist"),
-  distV: document.getElementById("enh-dist-v"),
-  hint: document.getElementById("enh-hint"),
-  speed: document.getElementById("enh-speed"),
-  speedV: document.getElementById("enh-speed-v"),
-  rotate: document.getElementById("enh-rotate"),
-  rotPanel: document.getElementById("enh-rot-panel"),
-  rot: document.getElementById("enh-rot"),
-  rotV: document.getElementById("enh-rot-v"),
-  wander: document.getElementById("enh-wander"),
-  width: document.getElementById("enh-width"),
-  widthV: document.getElementById("enh-width-v"),
-  colorPanel: document.getElementById("enh-color-panel"),
-  hue: document.getElementById("enh-hue"),
-  hueV: document.getElementById("enh-hue-v"),
+const st = {
+  speed: document.getElementById("st-speed"),
+  speedV: document.getElementById("st-speed-v"),
+  width: document.getElementById("st-width"),
+  widthV: document.getElementById("st-width-v"),
+  colorPanel: document.getElementById("st-color-panel"),
+  hue: document.getElementById("st-hue"),
+  hueV: document.getElementById("st-hue-v"),
 };
-let enhCfg = EN.defaults();
+let stCfg = ST.defaults();
 
-function radioValue(name) {
-  const el = document.querySelector('input[name="' + name + '"]:checked');
-  return el ? Number(el.value) : 1;
+function showStripes() {
+  const c = stCfg;
+  const S = ST.scales;
+  st.speed.value = String(S.progressFromSpeed(c.speed));
+  st.speedV.textContent = "流れる速さ " + c.speed + " px/秒";
+  st.width.value = String(c.width);
+  st.widthV.textContent = "縞の幅 " + c.width + " px";
+  setChoice("st-color", String(c.color));
+  st.colorPanel.hidden = c.color !== 1;
+  st.hue.value = String(S.progressFromHueRate(c.hueRate));
+  st.hueV.textContent = "色の変化の速さ " + ST.labels.hueRate(c.hueRate);
 }
 
-function setRadio(name, value) {
-  for (const el of document.querySelectorAll('input[name="' + name + '"]')) {
-    el.checked = Number(el.value) === value;
-  }
-}
-
-function showEnhance() {
-  const c = enhCfg;
-  const S = EN.scales;
-  enh.auto.checked = c.auto;
-  enh.autoPanel.hidden = !c.auto;
-  enh.manualPanel.hidden = c.auto;
-  enh.rotPanel.hidden = !c.rotate;
-  enh.colorPanel.hidden = c.color !== 1;
-  enh.dist.value = String(S.progressFromDist(c.dist));
-  enh.distV.textContent = "変化の大きさ " + EN.labels.dist(c.dist);
-  enh.hint.textContent = EN.labels.autoHint(c.dist);
-  enh.speed.value = String(S.progressFromSpeed(c.speed));
-  enh.speedV.textContent = "速さ " + c.speed + " px/秒";
-  setRadio("enh-dir", c.dir);
-  enh.rotate.checked = c.rotate;
-  enh.rot.value = String(S.progressFromRot(c.rotSpeed));
-  enh.rotV.textContent = "回転の速さ " + EN.labels.rot(c.rotSpeed);
-  setRadio("enh-rotdir", c.rotDir);
-  enh.wander.checked = c.wander;
-  const w = c.auto ? c.autoWidth : c.width;
-  enh.width.value = String(w);
-  enh.widthV.textContent = "縞の幅 " + w + " px";
-  setRadio("enh-color", c.color);
-  enh.hue.value = String(S.progressFromHueRate(c.hueRate));
-  enh.hueV.textContent = "色の変化の速さ " + EN.labels.hueRate(c.hueRate);
-}
-
-async function commitEnhance() {
-  const S = EN.scales;
-  const auto = enh.auto.checked;
-  const w = Number(enh.width.value);
-  enhCfg = EN.normalize({
-    auto,
-    speed: S.speedFromProgress(Number(enh.speed.value)),
-    width: auto ? enhCfg.width : w,
-    autoWidth: auto ? w : enhCfg.autoWidth,
-    dir: radioValue("enh-dir"),
-    rotate: enh.rotate.checked,
-    rotSpeed: S.rotFromProgress(Number(enh.rot.value)),
-    rotDir: radioValue("enh-rotdir"),
-    wander: enh.wander.checked,
-    dist: S.distFromProgress(Number(enh.dist.value)),
-    color: radioValue("enh-color"),
-    hueRate: S.hueRateFromProgress(Number(enh.hue.value)),
+async function commitStripes() {
+  const S = ST.scales;
+  stCfg = ST.normalize({
+    speed: S.speedFromProgress(Number(st.speed.value)),
+    width: Number(st.width.value),
+    color: Number(choice("st-color")),
+    hueRate: S.hueRateFromProgress(Number(st.hue.value)),
   });
-  showEnhance();
+  showStripes();
   try {
-    if (api.storage && api.storage.local) await api.storage.local.set({ enhance: enhCfg });
+    if (api.storage && api.storage.local) await api.storage.local.set({ stripes: stCfg });
   } catch (_) {}
 }
 
-async function loadEnhance() {
+async function loadStripes() {
   try {
     if (api.storage && api.storage.local) {
-      const res = await api.storage.local.get("enhance");
-      if (res && res.enhance != null) enhCfg = EN.normalize(res.enhance);
+      const res = await api.storage.local.get("stripes");
+      if (res && res.stripes != null) stCfg = ST.normalize(res.stripes);
     }
   } catch (_) {}
-  showEnhance();
+  showStripes();
 }
 
-// 自動のオンオフで幅の欄が別の値に切り替わるので、先に切り替えてから保存する。
-enh.auto.addEventListener("change", () => {
-  enhCfg = EN.normalize(Object.assign({}, enhCfg, { auto: enh.auto.checked }));
-  showEnhance();
-  commitEnhance();
-});
-for (const el of document.querySelectorAll(".enh input, #enh-rotate, #enh-wander, input[name^='enh-']")) {
-  if (el === enh.auto) continue;
-  el.addEventListener(el.type === "range" ? "input" : "change", commitEnhance);
+for (const el of document.querySelectorAll("#stripes-panel input")) {
+  el.addEventListener(el.type === "range" ? "input" : "change", commitStripes);
 }
 
 refresh().catch(showError);
 setupShortcuts();
 loadChoices();
 loadRatio();
-loadEnhance();
+loadStripes();

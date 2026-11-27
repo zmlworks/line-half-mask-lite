@@ -23,7 +23,7 @@ const root = path.resolve(__dirname, "..");
 const srcDir = path.join(root, "src");
 const shotDir = path.join(root, "screenshots");
 fs.mkdirSync(shotDir, { recursive: true });
-const contentJs = fs.readFileSync(path.join(srcDir, "enhance.js"), "utf8") + "\n" + fs.readFileSync(path.join(srcDir, "content.js"), "utf8");
+const contentJs = fs.readFileSync(path.join(srcDir, "stripes.js"), "utf8") + "\n" + fs.readFileSync(path.join(srcDir, "content.js"), "utf8");
 
 let failed = 0;
 let total = 0;
@@ -71,7 +71,7 @@ async function openPage(opts = {}) {
   if (opts.stub) await page.addInitScript({ content: storageStub(opts.stub) });
   await page.goto(base + (opts.url || "/tests/sample.html"), { waitUntil: "load" });
   await page.addScriptTag({ content: contentJs });
-  await page.waitForFunction(() => window.__lineHalfMask);
+  await page.waitForFunction(() => window.__lineHalfMaskLite);
   await page.evaluate(() => {
     const input = document.createElement("input");
     input.id = "probe";
@@ -95,27 +95,29 @@ const selectPara = (page, id = "p-ja") => page.evaluate((id) => {
 }, id);
 
 const api = (page, fn, arg) => page.evaluate(fn, arg);
-const state = (page) => page.evaluate(() => window.__lineHalfMask.getState());
+const state = (page) => page.evaluate(() => window.__lineHalfMaskLite.getState());
 const pickerInfo = (page) => page.evaluate(() => {
-  const h = document.getElementById("line-half-mask-picker");
+  const h = document.getElementById("line-half-mask-lite-picker");
   if (!h) return null;
   const sr = h.shadowRoot;
   const wrap = sr.querySelector(".pad") || sr.lastElementChild;
   const r = wrap.getBoundingClientRect();
   return {
     labels: [...sr.querySelectorAll("button")].map((b) => b.textContent),
+    // 画面上の位置（左右上下）で見たラベル
+    places: Object.fromEntries([...sr.querySelectorAll("button")].map((b) => { const q = b.getBoundingClientRect(); return [b.textContent, { x: Math.round(q.left + q.width / 2), y: Math.round(q.top + q.height / 2) }]; })),
     checked: [...sr.querySelectorAll('[aria-checked="true"]')].map((b) => b.dataset.coverage),
     rect: { left: r.left, top: r.top, width: r.width, height: r.height },
     focused: sr.activeElement ? sr.activeElement.textContent : null,
     activeId: document.activeElement && document.activeElement.id,
   };
 });
-const readMasks = (page) => page.evaluate(() => window.__lineHalfMask.collect().map((m) => ({ left: m.left, top: m.top, width: m.width, height: m.height })));
+const readMasks = (page) => page.evaluate(() => window.__lineHalfMaskLite.collect().map((m) => ({ left: m.left, top: m.top, width: m.width, height: m.height })));
 
 // canvas を読んで、期待する四角の内側だけが塗られているかを調べる。
 async function paintReport(page, rects) {
   return page.evaluate((rects) => {
-    const c = document.getElementById("line-half-mask-root");
+    const c = document.getElementById("line-half-mask-lite-root");
     if (!c) return { inside: 0, filled: 0, outside: 0, painted: false, canvas: false };
     const w = c.width, h = c.height;
     const d = c.getContext("2d").getImageData(0, 0, w, h).data;
@@ -135,13 +137,13 @@ async function paintReport(page, rects) {
 
 // ---------- 範囲 × 塗り ----------
 const COVERAGES = ["full", "top", "bottom", "off"];
-for (const fill of ["black", "enhance"]) {
+for (const fill of ["black", "stripes"]) {
   const page = await openPage();
   await selectPara(page);
-  await page.evaluate((fill) => { window.__lineHalfMask.overlaySelection({ fill }); window.__lineHalfMask.setEnhance({ speed: 0, width: 6, color: 0 }); }, fill);
-  const lines = await page.evaluate(() => window.__lineHalfMask.collectSelectionLines().map((l) => ({ top: l.top, bottom: l.bottom, left: l.left, right: l.right })));
+  await page.evaluate((fill) => { window.__lineHalfMaskLite.overlaySelection({ fill }); window.__lineHalfMaskLite.setStripes({ speed: 0, width: 6, color: 0 }); }, fill);
+  const lines = await page.evaluate(() => window.__lineHalfMaskLite.collectSelectionLines().map((l) => ({ top: l.top, bottom: l.bottom, left: l.left, right: l.right })));
   for (const cov of COVERAGES) {
-    await page.evaluate(([cov]) => { const a = window.__lineHalfMask; a.setSelCoverage(cov); a.pause(true); if (a.fxInfo()) a.showAt(1); }, [cov]);
+    await page.evaluate(([cov]) => { const a = window.__lineHalfMaskLite; a.setSelCoverage(cov); a.pause(true); }, [cov]);
     await page.waitForTimeout(30);
     const masks = await readMasks(page);
     const rep = await paintReport(page, masks);
@@ -167,15 +169,15 @@ for (const fill of ["black", "enhance"]) {
   await page.close();
 }
 
-// ---------- ページ全体で視覚増強の塗り（同じ仕組みで動く） ----------
+// ---------- ページ全体で縞の塗り（同じ仕組みで動く） ----------
 {
   const page = await openPage();
-  await page.evaluate(() => { const a = window.__lineHalfMask; a.setFill("enhance"); a.setEnhance({ speed: 0, width: 6 }); a.start(); a.pause(true); a.showAt(0.5); });
-  const info = await page.evaluate(() => JSON.parse(JSON.stringify(window.__lineHalfMask.fxInfo())));
-  const all = await page.evaluate(() => window.__lineHalfMask.collect().length);
+  await page.evaluate(() => { const a = window.__lineHalfMaskLite; a.setFill("stripes"); a.setStripes({ speed: 0, width: 6 }); a.start(); a.pause(true); });
+  const info = await page.evaluate(() => JSON.parse(JSON.stringify(window.__lineHalfMaskLite.stripeInfo())));
+  const all = await page.evaluate(() => window.__lineHalfMaskLite.collect().length);
   const canvases = await page.evaluate(() => [...document.querySelectorAll("canvas")].map((c) => c.id));
   const img = await page.evaluate(() => {
-    const c = document.getElementById("line-half-mask-root");
+    const c = document.getElementById("line-half-mask-lite-root");
     const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
     let opaque = 0, odd = 0;
     for (let i = 0; i < d.length; i += 4) {
@@ -186,14 +188,14 @@ for (const fill of ["black", "enhance"]) {
     }
     return { opaque, odd, w: c.width, h: c.height };
   });
-  check("page-wide mask with the enhance fill: field is the whole viewport, one window per half line, crisp black/white pixels",
-    info.ax === 0 && info.ay === 0 && info.box.w === img.w && info.box.h === img.h && info.rects.length === all && all > 10 && img.opaque > 20000 && img.odd === 0 && canvases.join() === "line-half-mask-root",
-    { box: info.box, img, all, canvases });
-  await page.screenshot({ path: path.join(shotDir, "overlay-enhance-pagewide.png") });
-  const swapped = await page.evaluate(() => { const a = window.__lineHalfMask; const before = a.collect().map((m) => m.coverTop).join(); a.swap(); return { before, after: a.collect().map((m) => m.coverTop).join() }; });
-  check("page-wide parity swap still alternates halves with the enhance fill", swapped.before !== swapped.after && /true/.test(swapped.before) && /false/.test(swapped.before), swapped);
-  await page.evaluate(() => window.__lineHalfMask.stop());
-  check("stopping removes the canvas", await page.evaluate(() => !document.getElementById("line-half-mask-root")));
+  check("page-wide mask with the stripes fill: one stripe window per half line, crisp black/white pixels",
+    info.rects.length === all && all > 10 && img.opaque > 20000 && img.odd === 0 && canvases.join() === "line-half-mask-lite-root",
+    { img, all, canvases });
+  await page.screenshot({ path: path.join(shotDir, "overlay-stripes-pagewide.png") });
+  const swapped = await page.evaluate(() => { const a = window.__lineHalfMaskLite; const before = a.collect().map((m) => m.coverTop).join(); a.swap(); return { before, after: a.collect().map((m) => m.coverTop).join() }; });
+  check("page-wide parity swap still alternates halves with the stripes fill", swapped.before !== swapped.after && /true/.test(swapped.before) && /false/.test(swapped.before), swapped);
+  await page.evaluate(() => window.__lineHalfMaskLite.stop());
+  check("stopping removes the canvas", await page.evaluate(() => !document.getElementById("line-half-mask-lite-root")));
   await page.close();
 }
 
@@ -202,13 +204,16 @@ for (const fill of ["black", "enhance"]) {
   const page = await openPage();
   await page.evaluate(() => document.getElementById("probe").focus());
   await selectPara(page);
-  await page.evaluate(() => { const a = window.__lineHalfMask; a.overlaySelection({ fill: "black", picker: true }); a.pause(true); });
+  await page.evaluate(() => { const a = window.__lineHalfMaskLite; a.overlaySelection({ fill: "black", picker: true }); a.pause(true); });
   await page.waitForTimeout(40);
   let p = await pickerInfo(page);
   const boxes = await readMasks(page);
   const lastBottom = Math.max(...boxes.map((b) => b.top + b.height));
-  check("picker opens as a D-pad with オン selected; labels are 上半分 オン オフ 下半分",
-    p && p.labels.join() === "上半分,オン,オフ,下半分" && p.checked.join() === "full", p);
+  check("picker opens as a D-pad with オン selected; labels are 上半分 オフ オン 下半分",
+    p && p.labels.join() === "上半分,オフ,オン,下半分" && p.checked.join() === "full", p);
+  check("picker: オフ is on the left, オン on the right, 上半分 above, 下半分 below",
+    p && p.places["オフ"].x < p.places["オン"].x && p.places["オフ"].y === p.places["オン"].y &&
+    p.places["上半分"].y < p.places["オフ"].y && p.places["下半分"].y > p.places["オフ"].y, p.places);
   check("picker sits just below the last selected line and inside the viewport",
     p && p.rect.top >= lastBottom && p.rect.top - lastBottom < 24 && p.rect.left >= 0 && p.rect.left + p.rect.width <= 800 && p.rect.top + p.rect.height <= 640, { rect: p && p.rect, lastBottom });
   check("opening the picker does not move focus (the input in the page keeps it)", p && p.activeId === "probe" && p.focused === null, p);
@@ -218,12 +223,12 @@ for (const fill of ["black", "enhance"]) {
   const press = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(30); return (await pickerInfo(page)).checked.join(); };
   const order = [];
   order.push(await press("ArrowDown"));  // 下半分
-  order.push(await press("ArrowRight")); // オフ
+  order.push(await press("ArrowLeft")); // オフ
   order.push(await press("ArrowUp"));    // 上半分
-  order.push(await press("ArrowLeft"));  // オン
-  check("arrow keys apply that direction (↓ 下半分, → オフ, ↑ 上半分, ← オン)", order.join() === "bottom,off,top,full", order);
+  order.push(await press("ArrowRight"));  // オン
+  check("arrow keys apply that direction (↓ 下半分, ← オフ, ↑ 上半分, → オン)", order.join() === "bottom,off,top,full", order);
 
-  const lines = await page.evaluate(() => window.__lineHalfMask.collectSelectionLines().map((l) => ({ top: l.top, bottom: l.bottom })));
+  const lines = await page.evaluate(() => window.__lineHalfMaskLite.collectSelectionLines().map((l) => ({ top: l.top, bottom: l.bottom })));
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(30);
   let m = await readMasks(page);
@@ -240,7 +245,7 @@ for (const fill of ["black", "enhance"]) {
   // マウス: ボタンを押すと切り替わり、フォーカスもページの選択も動かない
   await page.evaluate(() => { document.getElementById("probe").focus(); });
   const btn = async (v) => page.evaluate((v) => {
-    const b = document.getElementById("line-half-mask-picker").shadowRoot.querySelector(`[data-coverage="${v}"]`);
+    const b = document.getElementById("line-half-mask-lite-picker").shadowRoot.querySelector(`[data-coverage="${v}"]`);
     const r = b.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }, v);
@@ -248,7 +253,7 @@ for (const fill of ["black", "enhance"]) {
   await page.mouse.click(pt.x, pt.y);
   await page.waitForTimeout(30);
   p = await pickerInfo(page);
-  const offCanvas = await page.evaluate(() => !!document.getElementById("line-half-mask-root"));
+  const offCanvas = await page.evaluate(() => !!document.getElementById("line-half-mask-lite-root"));
   check("clicking オフ removes the canvas, keeps the picker open, and leaves the overlay armed",
     p && p.checked.join() === "off" && (await readMasks(page)).length === 0 && (await state(page)).selectionOn === true && offCanvas === false, { p, offCanvas });
   check("clicking a picker button keeps focus on the page's input", p && p.activeId === "probe" && p.focused === null, p);
@@ -259,7 +264,7 @@ for (const fill of ["black", "enhance"]) {
   m = await readMasks(page);
   check("clicking 上半分 after オフ brings the canvas back and paints the top halves",
     m.length === lines.length && m.every((x, i) => Math.abs(x.top - lines[i].top) < 1 && x.height < 30) &&
-      (await page.evaluate(() => !!document.getElementById("line-half-mask-root"))), { n: m.length });
+      (await page.evaluate(() => !!document.getElementById("line-half-mask-lite-root"))), { n: m.length });
   pt = await btn("full");
   await page.mouse.click(pt.x, pt.y);
   await page.waitForTimeout(30);
@@ -273,7 +278,7 @@ for (const fill of ["black", "enhance"]) {
   await page.waitForTimeout(200);
   const afterOffScroll = (await pickerInfo(page)).rect;
   check("the picker still follows the lines when オフ and the page scrolls", Math.abs((beforeOff.top - afterOffScroll.top) - 40) < 2, { beforeOff, afterOffScroll });
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(40);
   await page.mouse.wheel(0, -40);
   await page.waitForTimeout(150);
@@ -286,19 +291,19 @@ for (const fill of ["black", "enhance"]) {
   await page.waitForTimeout(150);
 
   // オフのまま Enter すると、窓も重ねも終わる
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
   await page.waitForTimeout(30);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(30);
   const offClosed = await page.evaluate(() => ({
-    picker: !!document.getElementById("line-half-mask-picker"),
-    sel: window.__lineHalfMask.getState().selectionOn,
-    canvas: !!document.getElementById("line-half-mask-root"),
+    picker: !!document.getElementById("line-half-mask-lite-picker"),
+    sel: window.__lineHalfMaskLite.getState().selectionOn,
+    canvas: !!document.getElementById("line-half-mask-lite-root"),
   }));
   check("Enter while オフ closes the picker and ends the overlay", !offClosed.picker && !offClosed.sel && !offClosed.canvas, offClosed);
 
   await selectPara(page);
-  await page.evaluate(() => { const a = window.__lineHalfMask; a.overlaySelection({ fill: "black", picker: true }); a.pause(true); });
+  await page.evaluate(() => { const a = window.__lineHalfMaskLite; a.overlaySelection({ fill: "black", picker: true }); a.pause(true); });
   await page.waitForTimeout(30);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(30);
@@ -308,9 +313,9 @@ for (const fill of ["black", "enhance"]) {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(30);
   const ended = await page.evaluate(() => ({
-    sel: window.__lineHalfMask.getState().selectionOn,
-    canvas: !!document.getElementById("line-half-mask-root"),
-    picker: !!document.getElementById("line-half-mask-picker"),
+    sel: window.__lineHalfMaskLite.getState().selectionOn,
+    canvas: !!document.getElementById("line-half-mask-lite-root"),
+    picker: !!document.getElementById("line-half-mask-lite-picker"),
   }));
   check("Esc (picker closed) ends the overlay and removes the canvas", ended.sel === false && !ended.canvas && !ended.picker, ended);
   const after = await page.evaluate(() => {
@@ -327,25 +332,25 @@ for (const fill of ["black", "enhance"]) {
   // Esc で窓を閉じる→もう一度 Esc で終わる。窓の外のクリックで両方終わる。
   const page = await openPage();
   await selectPara(page);
-  await page.evaluate(() => window.__lineHalfMask.overlaySelection({ fill: "enhance", picker: true }));
+  await page.evaluate(() => window.__lineHalfMaskLite.overlaySelection({ fill: "stripes", picker: true }));
   await page.waitForTimeout(30);
   await page.keyboard.press("Escape");
-  const a = await page.evaluate(() => ({ picker: !!document.getElementById("line-half-mask-picker"), sel: window.__lineHalfMask.getState().selectionOn }));
+  const a = await page.evaluate(() => ({ picker: !!document.getElementById("line-half-mask-lite-picker"), sel: window.__lineHalfMaskLite.getState().selectionOn }));
   check("Esc closes only the picker first", a.picker === false && a.sel === true, a);
   await selectPara(page);
-  await page.evaluate(() => window.__lineHalfMask.overlaySelection({ fill: "black", picker: true }));
+  await page.evaluate(() => window.__lineHalfMaskLite.overlaySelection({ fill: "black", picker: true }));
   await page.waitForTimeout(30);
   await page.mouse.click(780, 600);
   await page.waitForTimeout(30);
-  const b = await page.evaluate(() => ({ picker: !!document.getElementById("line-half-mask-picker"), sel: window.__lineHalfMask.getState().selectionOn, canvas: !!document.getElementById("line-half-mask-root") }));
+  const b = await page.evaluate(() => ({ picker: !!document.getElementById("line-half-mask-lite-picker"), sel: window.__lineHalfMaskLite.getState().selectionOn, canvas: !!document.getElementById("line-half-mask-lite-root") }));
   check("clicking outside the lines ends the overlay and removes the picker and canvas", !b.picker && !b.sel && !b.canvas, b);
   // 選択行の中のクリックは窓だけ閉じて重ねは続く
   await selectPara(page);
-  await page.evaluate(() => window.__lineHalfMask.overlaySelection({ fill: "black", picker: true }));
+  await page.evaluate(() => window.__lineHalfMaskLite.overlaySelection({ fill: "black", picker: true }));
   const first = (await readMasks(page))[0];
   await page.mouse.click(first.left + 20, first.top + first.height / 2);
   await page.waitForTimeout(30);
-  const c = await page.evaluate(() => ({ picker: !!document.getElementById("line-half-mask-picker"), sel: window.__lineHalfMask.getState().selectionOn }));
+  const c = await page.evaluate(() => ({ picker: !!document.getElementById("line-half-mask-lite-picker"), sel: window.__lineHalfMaskLite.getState().selectionOn }));
   check("clicking inside a selected line closes the picker and keeps the overlay", !c.picker && c.sel, c);
   await page.close();
 }
@@ -356,7 +361,7 @@ for (const fill of ["black", "enhance"]) {
   await selectPara(page, "p-mix");
   await page.evaluate(() => { document.getElementById("p-mix").scrollIntoView({ block: "end" }); });
   await page.waitForTimeout(100);
-  await page.evaluate(() => window.__lineHalfMask.overlaySelection({ fill: "black", picker: true }));
+  await page.evaluate(() => window.__lineHalfMaskLite.overlaySelection({ fill: "black", picker: true }));
   await page.waitForTimeout(60);
   const p = await pickerInfo(page);
   const boxes = await readMasks(page);
@@ -368,18 +373,18 @@ for (const fill of ["black", "enhance"]) {
 
 // ---------- 保存された設定（拡張の storage）に従う ----------
 {
-  const page = await openPage({ stub: { fill: "enhance", coverage: "top" } });
+  const page = await openPage({ stub: { fill: "stripes", coverage: "top" } });
   await page.waitForTimeout(100);
   await selectPara(page);
-  await page.evaluate(() => window.__lineHalfMask.overlaySelection());
+  await page.evaluate(() => window.__lineHalfMaskLite.overlaySelection());
   let s = await state(page);
-  check("stored fill and coverage are the defaults for a new overlay", s.fill === "enhance" && s.coverage === "top" && s.selectionOn, s);
+  check("stored fill and coverage are the defaults for a new overlay", s.fill === "stripes" && s.coverage === "top" && s.selectionOn, s);
   await page.evaluate(() => window.__fireChange({ coverage: { newValue: "bottom" } }));
   s = await state(page);
   check("changing the stored coverage updates the running overlay at once", s.coverage === "bottom", s);
   await page.evaluate(() => window.__fireChange({ fill: { newValue: "black" } }));
   s = await state(page);
-  check("changing the stored fill switches the running overlay's fill", s.fill === "black" && !(await page.evaluate(() => window.__lineHalfMask.fxInfo())), s);
+  check("changing the stored fill switches the running overlay's fill", s.fill === "black", s);
   await page.evaluate(() => window.__fireChange({ coverage: { newValue: "nonsense" } }));
   s = await state(page);
   check("an unknown coverage value falls back to 行全体", s.coverage === "full", s);
@@ -391,7 +396,7 @@ for (const fill of ["black", "enhance"]) {
   const page = await openPage({ stub: { ratio: 50 } });
   await page.waitForTimeout(100);
   await selectPara(page);
-  await page.evaluate(() => window.__lineHalfMask.overlaySelection());
+  await page.evaluate(() => window.__lineHalfMaskLite.overlaySelection());
   const s = await state(page);
   check("with no stored fill or coverage the defaults are 黒塗り and 行全体", s.fill === "black" && s.coverage === "full", s);
   await page.close();
@@ -413,12 +418,12 @@ for (const fill of ["black", "enhance"]) {
     await page.addInitScript({ content: counters });
     await page.goto(base + "/tests/sample.html", { waitUntil: "load" });
     await page.addScriptTag({ content: script });
-    await page.waitForFunction(() => window.__lineHalfMask);
+    await page.waitForFunction(() => window.__lineHalfMaskLite);
     await page.waitForTimeout(1500);
     const r = await page.evaluate(() => ({ raf: window.__raf, timers: window.__timers, mo: window.__mo, lis: window.__lis }));
     return { page, r };
   }
-  const control = await idleCounts("window.__lineHalfMask = {};");
+  const control = await idleCounts("window.__lineHalfMaskLite = {};");
   await control.page.close();
   const real = await idleCounts(contentJs);
   const idle = real.r;
@@ -426,9 +431,9 @@ for (const fill of ["black", "enhance"]) {
     idle.raf === control.r.raf && idle.timers === 0 && idle.mo === control.r.mo && idle.lis === control.r.lis, { idle, control: control.r });
   const page = real.page;
   await selectPara(page);
-  await page.evaluate(() => window.__lineHalfMask.overlaySelection({ fill: "black", picker: true }));
+  await page.evaluate(() => window.__lineHalfMaskLite.overlaySelection({ fill: "black", picker: true }));
   await page.waitForTimeout(100);
-  await page.evaluate(() => window.__lineHalfMask.endSelection());
+  await page.evaluate(() => window.__lineHalfMaskLite.endSelection());
   await page.waitForTimeout(200);
   const r0 = await page.evaluate(() => window.__raf);
   await page.waitForTimeout(800);

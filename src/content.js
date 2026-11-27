@@ -1,16 +1,19 @@
-// 行の半分マスク: 一つの重ね描き（canvas）で、塗りの種類（黒塗り／視覚増強）と範囲を別々に選ぶ。
-// 黒塗りは真っ黒の単色（アニメーションなし）。視覚増強（斜めの縞を流す）の計算は enhance.js。
+// 行の半分マスク ライト: 塗りの種類（黒塗り／縞）と範囲を別々に選ぶ。
+// 一つの重ね描き（canvas）に、位置が変わったときだけ描く。黒塗りは真っ黒の単色。
+// 縞は 45 度固定の白黒（または補色）で、横に流れる。縞の模様は小さな一枚のタイル（デバイス画素の単位）を
+// 一度だけ作り、createPattern で各行の四角を塗る。1 画素ずつの計算は毎フレームしない。
+// 流れは、タイルを横に 1 デバイス画素ずらせたときだけ描き直す。向きは、重ねを始めるたびに左右どちらかを無作為に決める。
 // 範囲 coverage: full 行全体 / top 上半分 / bottom 下半分 / off なし。
 // ページ全体のマスクは、行を上から通しで番号づけし、奇数行の下半分と偶数行の上半分（入れ替えで逆）。
 // 選択範囲は、選んだ範囲の各行すべてに同じ範囲（行全体・上半分・下半分）を重ねる。
-// もう一つ、何も選んでいないときにドラッグで長方形を指定して、そこに視覚増強を出す機能がある。
+// もう一つ、何も選んでいないときにドラッグで長方形を指定して、そこに縞を出す機能がある。
 (() => {
-  if (globalThis.__lineHalfMask) return;
+  if (globalThis.__lineHalfMaskLite) return;
   const api = typeof browser !== "undefined" ? browser : typeof chrome !== "undefined" ? chrome : null;
-  const ROOT_ID = "line-half-mask-root";
-  const PICKER_ID = "line-half-mask-picker";
-  const CAPTURE_ID = "line-half-mask-capture";
-  const ENH = globalThis.LineHalfMaskEnhance;
+  const ROOT_ID = "line-half-mask-lite-root";
+  const PICKER_ID = "line-half-mask-lite-picker";
+  const CAPTURE_ID = "line-half-mask-lite-capture";
+  const ST = globalThis.LineHalfMaskStripes;
   const Z = "2147483647";
   const CAPTURE_MS = 60000;
   const RATIO_MIN = 50;
@@ -23,8 +26,8 @@
   const COVERAGES = ["full", "off", "top", "bottom"];
   const COVERAGE_LABELS = { full: "オン", off: "オフ", top: "上半分", bottom: "下半分" };
   // 十字の配置。矢印キーはその方向の範囲を直接選ぶ（カーソル移動ではない）。
-  const KEY_COVERAGE = { ArrowLeft: "full", ArrowRight: "off", ArrowUp: "top", ArrowDown: "bottom" };
-  const PAD_ITEMS = [["top", "up"], ["full", "left"], ["off", "right"], ["bottom", "down"]];
+  const KEY_COVERAGE = { ArrowLeft: "off", ArrowRight: "full", ArrowUp: "top", ArrowDown: "bottom" };
+  const PAD_ITEMS = [["top", "up"], ["off", "left"], ["full", "right"], ["bottom", "down"]];
   const INLINE_DISPLAY = /^(inline|contents|ruby)/;
   const SKIP_TAGS = new Set([
     "SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT",
@@ -57,11 +60,13 @@
   let watch = [];
   let capturedRanges = [];
   let capturedAt = 0;
-  let fill = "black"; // black 黒塗り / enhance 視覚増強
+  let fill = "black"; // black 黒塗り / stripes 縞
   let coverage = "full"; // 選択範囲の既定の範囲
-  let fx = null; // 視覚増強の場と動き
-  let fxSeed = 1;
-  let enhCfg = ENH ? ENH.defaults() : null;
+  let cfg = ST.defaults(); // 縞の設定
+  let dir = 1; // 縞の流れる向き。1 は右、-1 は左。重ねを始めるたびに決める
+  let hue0 = 0; // 色モードの最初の色相（度）
+  let tile = null; // 縞のタイル: { key, pattern }
+  let drawn = null; // 最後に描いた縞の状態: { n, off, hue }
 
   function clampRatio(v) {
     const n = Math.round(Number(v));
@@ -73,14 +78,16 @@
 
   function active() { return on || !!sel; }
 
-  // 長方形の指定は、塗りの設定にかかわらず視覚増強。
-  function fillStyle() { return ENH && (fill === "enhance" || (sel && sel.rect)) ? "enhance" : "black"; }
+  // 長方形の指定は、塗りの設定にかかわらず縞。
+  function useStripes() { return fill === "stripes" || !!(sel && sel.rect); }
 
   function normalizeCoverage(v) { return COVERAGES.indexOf(v) >= 0 ? v : "full"; }
 
-  function rollFx() {
-    fxSeed = 1 + Math.floor(Math.random() * 0x7fffffff);
-    fx = null;
+  // 重ねを始めるたびに、流れる向き（左右）と色モードの最初の色を決め直す。
+  function rollStripes() {
+    dir = Math.random() < 0.5 ? 1 : -1;
+    hue0 = Math.random() * 360;
+    drawn = null;
   }
 
   function stateSnapshot() {
@@ -109,10 +116,9 @@
   }
 
   function setFill(v) {
-    const next = v === "enhance" ? "enhance" : "black";
+    const next = v === "stripes" ? "stripes" : "black";
     if (next === fill) return fill;
     fill = next;
-    fx = null;
     if (active()) update();
     reportState();
     return fill;
@@ -135,11 +141,10 @@
     reportState();
   }
 
-  // 設定が変わったら、同じ場所のまま新しい設定で動かし直す。
-  function setEnhance(cfg) {
-    if (!ENH) return;
-    enhCfg = ENH.normalize(cfg);
-    fx = null;
+  // 設定が変わったら、同じ向きのまま新しい設定で描き直す。
+  function setStripes(next) {
+    cfg = ST.normalize(next);
+    drawn = null;
     if (active()) update();
   }
 
@@ -165,7 +170,7 @@
   }
 
   // ポップアップの十字。選択範囲（60 秒以内に選んだものも含む）があればそれに、なければページ全体に。
-  // ページ全体では、左=全行、上=奇偶（1 行目の上半分から）、下=奇偶（1 行目の下半分から）、右=すべてオフ。
+  // ページ全体では、右=全行、上=奇偶（1 行目の上半分から）、下=奇偶（1 行目の下半分から）、左=すべてオフ。
   function applyCoverage(v) {
     v = normalizeCoverage(v);
     if (v === "off") {
@@ -241,7 +246,7 @@
     lastTwoTapAt = 0;
     if (root) { root.remove(); root = null; }
     lastMasks = [];
-    fx = null;
+    drawn = null;
   }
 
   function start() {
@@ -250,7 +255,7 @@
     bindSharedListeners();
     bindTouch();
     if (!sel) {
-      rollFx();
+      rollStripes();
       ensureRoot();
       update();
       startFlow();
@@ -465,7 +470,12 @@
     return Math.max(0, now - flowT0 - flowPausedMs);
   }
 
-  // 範囲の四角を、デバイス画素に丸めて canvas の座標にする（黒塗りも視覚増強も同じ）。
+  // canvas の描画面の 1 画素あたりの、画面（CSS zoom 後）の座標の大きさの逆数。
+  function canvasScale() {
+    return (window.devicePixelRatio || 1) / clientScale(root);
+  }
+
+  // 範囲の四角を、デバイス画素に丸めて canvas の座標にする。
   function deviceRect(r, o, k) {
     const x0 = Math.max(0, Math.round((r.left - o.x) * k));
     const y0 = Math.max(0, Math.round((r.top - o.y) * k));
@@ -476,7 +486,7 @@
 
   // 黒塗り: 真っ黒の単色。位置が変わったときだけ描き直す。
   function paintBlack(c) {
-    const k = enhK();
+    const k = canvasScale();
     const o = overlayOffset(root);
     c.fillStyle = "#000";
     for (const r of lastMasks) {
@@ -485,76 +495,56 @@
     }
   }
 
-  // 視覚増強: 1 画素ずつ二色のどちらかを決めて ImageData で描く（縁をぼかさない）。
-  // 場は、ページ全体なら画面全体、選択範囲なら選んだ全行を包む一つの四角（指定した長方形ならその四角）。
-  // 各行（の範囲）はその場を見る窓として塗る。
-  function enhK() {
-    return (window.devicePixelRatio || 1) / clientScale(root);
+  // 縞の状態。タイルの大きさ n（横の周期、デバイス画素の偶数）、タイルの横ずれ off（0 以上 n 未満の整数）、色相（度の整数、白黒は -1）。
+  // 縞の幅と流れる速さは CSS ピクセルで決まり、canvas の 1 画素の大きさ k をかけてデバイス画素にする。
+  // 法線方向の幅 w の 45 度の縞は、横に見ると w√2 の幅。
+  function stripeState(now) {
+    const k = canvasScale();
+    const n = 2 * Math.max(1, Math.round(cfg.width * k * Math.SQRT2));
+    const t = flowElapsed(now) / 1000;
+    const off = ((Math.floor(dir * cfg.speed * k * t) % n) + n) % n;
+    const hue = cfg.color === 1 ? Math.floor(hue0 + cfg.hueRate * t) : -1;
+    return { n, off, hue };
   }
 
-  // 画面外の行も含め、選んだすべての行を包む四角。原点はその左上。
-  function enhBounds(lines) {
-    const k = enhK();
-    const o = overlayOffset(root);
-    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-    for (const x of lines) {
-      if (!x) continue;
-      l = Math.min(l, x.left);
-      t = Math.min(t, x.top);
-      r = Math.max(r, x.right);
-      b = Math.max(b, x.bottom);
+  function stripeMoved(a, b) {
+    return !a || a.n !== b.n || a.off !== b.off || a.hue !== b.hue;
+  }
+
+  // タイル: n × n 画素。(x + y) mod n が前半なら一色目、後半なら二色目（右上がりの 45 度）。
+  // 大きさか色（色モードの色相が 1 度動いたとき）が変わったときだけ作り直す。
+  function stripeTile(c, st) {
+    const key = st.n + ":" + st.hue;
+    if (tile && tile.key === key) return tile.pattern;
+    const [c0, c1] = st.hue < 0 ? [ST.BLACK, ST.WHITE] : ST.hueColors(st.hue);
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = st.n;
+    const g = cv.getContext("2d");
+    // 拡張の content script からは、ページ側の ImageData を直接 new せず、canvas から作る。
+    const img = g.createImageData(st.n, st.n);
+    const px = new Uint32Array(img.data.buffer, 0, st.n * st.n);
+    const half = st.n / 2;
+    for (let y = 0, i = 0; y < st.n; y++) {
+      for (let x = 0; x < st.n; x++) px[i++] = (x + y) % st.n < half ? c0 : c1;
     }
-    if (!Number.isFinite(l)) return { ax: 0, ay: 0, w: 1, h: 1 };
-    const ax = Math.round((l - o.x) * k), ay = Math.round((t - o.y) * k);
-    return { ax, ay, w: Math.max(1, Math.round((r - o.x) * k) - ax), h: Math.max(1, Math.round((b - o.y) * k) - ay) };
+    g.putImageData(img, 0, 0);
+    tile = { key, pattern: c.createPattern(cv, "repeat") };
+    return tile.pattern;
   }
 
-  function fxFit(lines) {
-    if (fillStyle() !== "enhance") { fx = null; return; }
-    const b = sel ? enhBounds(lines) : { ax: 0, ay: 0, w: root.width, h: root.height };
-    if (!fx) fx = { motion: ENH.createMotion(enhCfg, fxSeed, b.w, b.h), images: new Map(), box: { w: b.w, h: b.h }, pose: null, drawn: null };
-    fx.ax = b.ax;
-    fx.ay = b.ay;
-    fx.box.w = b.w;
-    fx.box.h = b.h;
-    fx.reach = Math.hypot(b.w, b.h);
-    fx.motion.resize(b.w, b.h);
-  }
-
-  function paintEnhance(c, now) {
-    const k = enhK();
+  // 縞: 画面に固定の一続きの模様を、各行の四角で見せる。タイルを off だけ横にずらして塗る（整数なので縁はにじまない）。
+  function paintStripes(c, now) {
+    const k = canvasScale();
     const o = overlayOffset(root);
-    const pose = fx.motion.pose(flowElapsed(now) / 1000);
-    const c0 = pose.hue == null ? ENH.BLACK : ENH.colorAtHue(pose.hue);
-    const c1 = pose.hue == null ? ENH.WHITE : ENH.colorAtHue(pose.hue + 180);
+    const st = stripeState(now);
+    c.fillStyle = stripeTile(c, st);
+    c.setTransform(1, 0, 0, 1, st.off, 0);
     for (const r of lastMasks) {
       const d = deviceRect(r, o, k);
-      const x0 = d.x0, y0 = d.y0, w = d.w, h = d.h;
-      if (w <= 0 || h <= 0) continue;
-      // 拡張の content script からは、ページ側の ImageData を直接 new せず、canvas から作る。
-      const key = w + "x" + h;
-      let img = fx.images.get(key);
-      if (!img) {
-        if (fx.images.size > 64) fx.images.clear();
-        img = c.createImageData(w, h);
-        fx.images.set(key, img);
-      }
-      ENH.fillBands(new Uint32Array(img.data.buffer, 0, w * h), w, h, x0 - fx.ax, y0 - fx.ay, pose, c0, c1);
-      c.putImageData(img, x0, y0);
+      if (d.w > 0 && d.h > 0) c.fillRect(d.x0 - st.off, d.y0, d.w, d.h);
     }
-    fx.pose = pose;
-    fx.drawn = pose;
-  }
-
-  // 姿勢が 1/3 画素以上、または色が 1 度以上動いたときだけ描き直す。
-  function enhMoved(a, b) {
-    if (!a) return true;
-    const period = 2 * b.width;
-    const d = Math.abs(a.offset - b.offset);
-    return Math.min(d, period - d) > 0.34
-      || Math.abs(a.angle - b.angle) * fx.reach > 0.34
-      || Math.hypot(a.px - b.px, a.py - b.py) > 0.34
-      || (a.hue != null && Math.abs(a.hue - b.hue) >= 1);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    drawn = st;
   }
 
   function paint(now) {
@@ -565,13 +555,13 @@
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, root.width, root.height);
     if (!lastMasks.length) return;
-    if (fx) paintEnhance(c, now);
+    if (useStripes()) paintStripes(c, now);
     else paintBlack(c);
   }
 
-  // 動いている視覚増強だけ描き直す。黒塗りは位置の確認だけで、描き直しは update のときだけ。
+  // 流れている縞だけ描き直す。黒塗りは位置の確認だけで、描き直しは update のときだけ。
   function frame(now) {
-    if (fx && enhMoved(fx.drawn, fx.motion.pose(flowElapsed(now) / 1000))) paint(now);
+    if (useStripes() && lastMasks.length && stripeMoved(drawn, stripeState(now))) paint(now);
   }
 
   function tick(now) {
@@ -620,18 +610,6 @@
     startFlow();
   }
 
-  // テスト用: 時間を止めて、開始から t 秒の姿で描く。
-  function showAt(t) {
-    if (!active() || !fx) return false;
-    flowPaused = true;
-    flowT0 = 1;
-    flowPausedMs = 0;
-    flowPausedAt = 1 + t * 1000;
-    fx = null;
-    update();
-    return true;
-  }
-
   function update() {
     if (!active()) return;
     updating = true;
@@ -641,7 +619,7 @@
       // オフ: 重ねを外し、範囲を選ぶ窓だけ残す。ページ全体のマスクも、選択が終わるまで出さない。
       if (sel && sel.coverage === "off") {
         lastMasks = [];
-        fx = null;
+        drawn = null;
         if (root) { root.remove(); root = null; }
         stopFlow();
         if (picker) pickerPlace();
@@ -650,7 +628,6 @@
       ensureRoot();
       sizeCanvas(root);
       lastMasks = masksFromLines(lines, maskPick());
-      fxFit(lines);
       rememberWatch(lines);
       paint(performance.now());
       if (picker) pickerPlace();
@@ -1009,7 +986,7 @@
     sel = { ranges, coverage, boxes: [] };
     // 青の選択ハイライトが残らないよう、範囲を確保したあとで外す。
     clearPageSelection();
-    rollFx();
+    rollStripes();
     bindSharedListeners();
     bindClickExit();
     ensureRoot();
@@ -1024,10 +1001,9 @@
     if (!sel) return;
     closePicker();
     sel = null;
-    fx = null;
     unbindClickExit();
     if (on) {
-      rollFx();
+      rollStripes();
       update();
       startFlow();
     } else {
@@ -1037,7 +1013,7 @@
   }
 
   // ---- 範囲を指定して視覚トレーニング（コンテキストメニュー、何も選んでいないとき） ----
-  // 透明な捕捉層でドラッグを受け、離したら層を外して、その長方形に視覚増強を重ねる。
+  // 透明な捕捉層でドラッグを受け、離したら層を外して、その長方形に縞を重ねる。
   // 四角はページ（文書）の座標で持つので、ページのスクロールに付いてくる。
   // 終わらせるのは、四角の外のクリックか Esc（選択範囲の重ねと同じ）。
   function rectLine() {
@@ -1119,7 +1095,7 @@
       rect: { x: b.left + window.scrollX, y: b.top + window.scrollY, w: b.width, h: b.height },
       ranges: [], coverage: "full", boxes: []
     };
-    rollFx();
+    rollStripes();
     bindSharedListeners();
     bindClickExit();
     ensureRoot();
@@ -1239,7 +1215,7 @@
   }
 
   // テストと一時的な確認用。ページ側から操作できる。
-  globalThis.__lineHalfMask = {
+  globalThis.__lineHalfMaskLite = {
     toggle,
     swap,
     start,
@@ -1262,10 +1238,10 @@
     applyCoverage,
     trainRect,
     startRect,
-    setEnhance,
-    showAt,
-    fxInfo() {
-      return fx && { rects: lastMasks, ax: fx.ax, ay: fx.ay, box: fx.box, pose: fx.pose, cfg: enhCfg };
+    setStripes,
+    // テスト用: 縞の向きと、いま描いている状態。
+    stripeInfo() {
+      return { dir, cfg, hue0, drawn, rects: lastMasks };
     },
     pickerInfo() {
       if (!picker) return null;
@@ -1282,12 +1258,12 @@
     if (res.ratio !== undefined) setRatio(res.ratio);
     if (res.fill !== undefined) setFill(res.fill);
     if (res.coverage !== undefined) setCoverage(res.coverage);
-    if (res.enhance !== undefined) setEnhance(res.enhance);
+    if (res.stripes !== undefined) setStripes(res.stripes);
   }
 
   function bindStorage() {
     if (!api || !api.storage || !api.storage.local) return;
-    const keys = ["ratio", "fill", "coverage", "enhance"];
+    const keys = ["ratio", "fill", "coverage", "stripes"];
     try {
       api.storage.local.get(keys).then((res) => {
         if (!res) return;

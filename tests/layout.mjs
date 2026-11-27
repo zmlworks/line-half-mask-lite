@@ -20,7 +20,7 @@ const { firefox } = loadPlaywright();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const srcDir = path.join(root, "src");
-const contentJs = fs.readFileSync(path.join(srcDir, "enhance.js"), "utf8") + "\n" +
+const contentJs = fs.readFileSync(path.join(srcDir, "stripes.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(srcDir, "content.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "layout.html"), "utf8");
 
@@ -38,7 +38,7 @@ await page.setContent(html);
 await page.addScriptTag({ content: contentJs });
 
 const info = await page.evaluate(() => {
-  const a = window.__lineHalfMask;
+  const a = window.__lineHalfMaskLite;
   a.setFill("black"); a.setCoverage && a.setCoverage("full");
   const lines = a.collectLines();
   const inside = (id) => document.getElementById(id).getBoundingClientRect();
@@ -74,7 +74,7 @@ check("row numbers never decrease", info.rows.every((r, i) => i === 0 || r >= in
 
 // 実際にマスクを出して、同じ段の隣の行と重ならないことも確かめる。
 const masks = await page.evaluate(() => {
-  const a = window.__lineHalfMask;
+  const a = window.__lineHalfMaskLite;
   a.setFill("black"); a.start(); a.pause(true); a.update();
   return a.collect().map((m) => ({ top: m.top, bottom: m.top + m.height, left: m.left, right: m.left + m.width }));
 });

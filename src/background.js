@@ -5,9 +5,9 @@
 // Firefox の MV3 背景はイベントページなので、メニュー作成と onClicked は
 // 毎回の起動時（トップレベル）で登録する。
 const api = typeof browser !== "undefined" ? browser : chrome;
-const MENU_ID = "line-half-mask-selection";
+const MENU_ID = "line-half-mask-lite-selection";
 const MENU_TITLE = "選択範囲に行マスク";
-const TRAIN_ID = "line-half-mask-train";
+const TRAIN_ID = "line-half-mask-lite-train";
 const TRAIN_TITLE = "範囲を指定して視覚トレーニング";
 
 function menusApi() {
@@ -28,7 +28,7 @@ async function injectContent(tabId, frameId) {
   const target = { tabId };
   if (frameId != null) target.frameIds = [frameId];
   try {
-    await api.scripting.executeScript({ target, files: ["enhance.js", "content.js"] });
+    await api.scripting.executeScript({ target, files: ["stripes.js", "content.js"] });
     return true;
   } catch (_) {
     return false;
@@ -42,7 +42,7 @@ function sendOverlay(tabId, frameId, opts) {
   return sendToContent(tabId, frameId, message);
 }
 
-// メニューから: ドラッグで長方形を指定して、そこに視覚増強を出す。
+// メニューから: ドラッグで長方形を指定して、そこに縞を出す。
 function sendTrain(tabId, frameId) {
   return sendToContent(tabId, frameId, { type: "trainRect" });
 }
@@ -76,7 +76,7 @@ api.runtime.onMessage.addListener((msg, sender) => {
   if (!msg) return;
   if (msg.type === "state") {
     if (!sender.tab || !sender.tab.id) return;
-    const title = msg.on || msg.selectionOn ? "行の半分マスク（オン）" : "行の半分マスク";
+    const title = msg.on || msg.selectionOn ? "行の半分マスク ライト（オン）" : "行の半分マスク ライト";
     api.action.setTitle({ tabId: sender.tab.id, title });
     return;
   }
@@ -137,4 +137,4 @@ if (api.runtime && api.runtime.onStartup) {
 }
 
 // テストからメニュー経路と同じ sendOverlay を呼べるようにする。
-globalThis.__lineHalfMaskBg = { MENU_ID, MENU_TITLE, TRAIN_ID, TRAIN_TITLE, sendOverlay, sendTrain, onMenuClick };
+globalThis.__lineHalfMaskLiteBg = { MENU_ID, MENU_TITLE, TRAIN_ID, TRAIN_TITLE, sendOverlay, sendTrain, onMenuClick };
